@@ -43,9 +43,14 @@ public sealed partial class AgentUpdater(AgentStore store, ServerClient server, 
                     }
                 }
             }
-            catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException or InvalidDataException)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
-                LogFailed(logger, ex.Message);
+                return;
+            }
+            catch (Exception ex)
+            {
+                // Including timeouts and garbled answers: try again at the next check.
+                LogFailed(logger, ex is TaskCanceledException ? "no answer in time" : ex.Message);
             }
             await Task.Delay(Interval + TimeSpan.FromSeconds(Random.Shared.Next(-120, 120)), ct);
         }

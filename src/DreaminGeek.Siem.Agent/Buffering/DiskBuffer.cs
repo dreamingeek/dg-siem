@@ -153,9 +153,30 @@ public sealed class DiskBuffer : IDisposable
                 break;
             }
 
-            var openPath = Path.Combine(_directory, OpenFile);
-            var count = 0;
-            long bytes = 0;
+            try
+            {
+                await WriteSegmentAsync(first, reader, ct);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Disk full, permissions changed, …: those events are lost (counted in Dropped, which the agent logs
+                // every minute), but keep going so writing resumes when the disk does.
+                LastWriteError = ex.Message;
+                await Task.Delay(TimeSpan.FromSeconds(5), ct).ContinueWith(_ => { }, TaskScheduler.Default);
+            }
+        }
+    }
+
+    /// <summary>The last error writing to the buffer, if any.</summary>
+    public string? LastWriteError { get; private set; }
+
+    private async Task WriteSegmentAsync(RawEnvelope first, ChannelReader<RawEnvelope> reader, CancellationToken ct)
+    {
+        var openPath = Path.Combine(_directory, OpenFile);
+        var count = 0;
+        long bytes = 0;
+        try
+        {
             await using (var file = new FileStream(openPath, FileMode.Create, FileAccess.Write, FileShare.Read, 64 * 1024))
             {
                 Write(file, first, ref count, ref bytes);
@@ -178,9 +199,20 @@ public sealed class DiskBuffer : IDisposable
                 await file.FlushAsync(CancellationToken.None);
                 file.Flush(flushToDisk: true);
             }
-
             Seal(openPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Interlocked.Add(ref _dropped, Math.Max(count, 1));
+            throw;
+        }
+        try
+        {
             EnforceCap();
+        }
+        catch (IOException)
+        {
+            // A segment shipped while counting; next time.
         }
     }
 

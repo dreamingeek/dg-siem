@@ -49,59 +49,121 @@ public sealed partial class AgentService(IOptions<AgentOptions> options, ILogger
         var (url, tenant, _) = store.LoadState();
         LogStarting(_logger, ServerClient.Version, url, tenant);
 
-        var writer = buffer.RunWriterAsync(stoppingToken);
-        var shipping = shipper.RunAsync(stoppingToken);
-        var running = RunInputsAsync(store, server, buffer, stoppingToken);
-        var renewal = RenewLoopAsync(store, server, o.RenewBeforeDays, stoppingToken);
-        var stats = StatsLoopAsync(buffer, stoppingToken);
-        var updates = new AgentUpdater(store, server, loggers.CreateLogger<AgentUpdater>()).RunAsync(stoppingToken);
+        var loops = new Dictionary<Task, string>
+        {
+            [buffer.RunWriterAsync(stoppingToken)] = "buffer writer",
+            [shipper.RunAsync(stoppingToken)] = "shipper",
+            [RunInputsAsync(store, server, buffer, stoppingToken)] = "inputs and config",
+            [RenewLoopAsync(store, server, o.RenewBeforeDays, stoppingToken)] = "certificate renewal",
+            [StatsLoopAsync(buffer, stoppingToken)] = "statistics",
+            [new AgentUpdater(store, server, loggers.CreateLogger<AgentUpdater>()).RunAsync(stoppingToken)] = "updates",
+        };
 
-        try
+        // Each loop runs until shutdown. If one ends any other way, the agent is no longer doing its job (that's how an
+        // agent could sit there running but sending nothing): exit with an error so systemd or the Windows service
+        // manager starts it again, rather than carry on half-working.
+        var ended = await Task.WhenAny(loops.Keys);
+        if (stoppingToken.IsCancellationRequested)
         {
-            await Task.WhenAll(writer, shipping, running, renewal, stats, updates);
+            await Task.WhenAll(loops.Keys).ContinueWith(_ => { }, TaskScheduler.Default);
+            return;
         }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        var cause = ended.Exception?.GetBaseException();
+        LogLoopEnded(_logger, cause, loops[ended], cause?.Message ?? "it returned");
+        Environment.ExitCode = 1;
+        lifetime.StopApplication();
+    }
+
+    /// <summary>Runs <paramref name="step"/> until shutdown; any other error is logged and the step retried after a pause.</summary>
+    private async Task KeepRunningAsync(string what, TimeSpan pause, Func<Task> step, CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
         {
-            // normal shutdown
+            try
+            {
+                await step();
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                LogLoopError(_logger, ex, what, ex.Message, pause);
+                await Task.Delay(pause, ct);
+            }
         }
     }
 
     /// <summary>Starts inputs from the cached config, then polls the server and restarts them on change.</summary>
-    private async Task RunInputsAsync(AgentStore store, ServerClient server, DiskBuffer buffer, CancellationToken ct)
+    private Task RunInputsAsync(AgentStore store, ServerClient server, DiskBuffer buffer, CancellationToken ct) =>
+        KeepRunningAsync("inputs and config", TimeSpan.FromSeconds(30), () => RunInputsOnceAsync(store, server, buffer, ct), ct);
+
+    private async Task RunInputsOnceAsync(AgentStore store, ServerClient server, DiskBuffer buffer, CancellationToken ct)
     {
-        var config = store.LoadConfig() ?? new AgentConfig();
+        AgentConfig config;
+        try
+        {
+            config = store.LoadConfig() ?? new AgentConfig();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            LogConfigUnreadable(_logger, ex.Message); // the first poll fetches it again
+            config = new AgentConfig();
+        }
         var applied = Serialize(config);
         while (!ct.IsCancellationRequested)
         {
             using var inputsCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             var inputs = StartInputs(config, buffer, server.ClientCertificate, store, inputsCts.Token);
-
-            // Poll until the config changes.
-            while (!ct.IsCancellationRequested)
+            try
             {
-                await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(config.ConfigPollSeconds, 10, 3600)), ct);
-                AgentConfig? fresh;
+                (config, applied) = await PollUntilChangedAsync(store, server, buffer, config, applied, ct);
+            }
+            finally
+            {
+                // Also when polling fails, so a restart of this loop doesn't find the ports still taken.
+                await inputsCts.CancelAsync();
+                await Task.WhenAll(inputs.Select(t => t.ContinueWith(_ => { }, TaskScheduler.Default)));
+            }
+        }
+    }
+
+    /// <summary>Polls the server until the config changes; returns the new one.</summary>
+    private async Task<(AgentConfig Config, string Applied)> PollUntilChangedAsync(AgentStore store, ServerClient server, DiskBuffer buffer,
+        AgentConfig config, string applied, CancellationToken ct)
+    {
+        while (true)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(config.ConfigPollSeconds, 10, 3600)), ct);
+            AgentConfig? fresh;
+            try
+            {
+                fresh = await server.GetConfigAsync(Status(buffer), ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                // Timeouts, a garbled answer, anything: keep the current inputs and ask again next time.
+                LogConfigPollFailed(_logger, ex is TaskCanceledException ? "no answer in time" : ex.Message);
+                continue;
+            }
+            if (fresh is not null && Serialize(fresh) != applied)
+            {
+                LogConfigChanged(_logger);
                 try
                 {
-                    fresh = await server.GetConfigAsync(Status(buffer), ct);
-                }
-                catch (HttpRequestException ex)
-                {
-                    LogConfigPollFailed(_logger, ex.Message);
-                    continue;
-                }
-                if (fresh is not null && Serialize(fresh) != applied)
-                {
-                    LogConfigChanged(_logger);
                     store.SaveConfig(fresh);
-                    config = fresh;
-                    applied = Serialize(fresh);
-                    break;
                 }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    LogConfigSaveFailed(_logger, ex.Message); // run it anyway; the old one is used after a restart
+                }
+                return (fresh, Serialize(fresh));
             }
-
-            await inputsCts.CancelAsync();
-            await Task.WhenAll(inputs.Select(t => t.ContinueWith(_ => { }, TaskScheduler.Default)));
         }
     }
 
@@ -146,7 +208,7 @@ public sealed partial class AgentService(IOptions<AgentOptions> options, ILogger
         return tasks;
     }
 
-    /// <summary>Keeps one input running; a bind failure (port in use, no permission) is retried every 30s.</summary>
+    /// <summary>Keeps one input running; if it fails, it's started again after 30s.</summary>
     private async Task Supervise(InputConfig input, Func<Task> run, CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
@@ -160,15 +222,19 @@ public sealed partial class AgentService(IOptions<AgentOptions> options, ILogger
             {
                 return;
             }
-            catch (Exception ex) when (ex is System.Net.Sockets.SocketException or IOException or UnauthorizedAccessException)
+            catch (Exception ex)
             {
+                // A bind failure (port in use, no permission) or anything else: one input stopping must not stay stopped.
                 LogInputFailed(_logger, input.Type, input.Port, ex.Message);
                 await Task.Delay(TimeSpan.FromSeconds(30), ct).ContinueWith(_ => { }, TaskScheduler.Default);
             }
         }
     }
 
-    private async Task RenewLoopAsync(AgentStore store, ServerClient server, int renewBeforeDays, CancellationToken ct)
+    private Task RenewLoopAsync(AgentStore store, ServerClient server, int renewBeforeDays, CancellationToken ct) =>
+        KeepRunningAsync("certificate renewal", TimeSpan.FromMinutes(15), () => RenewAsync(store, server, renewBeforeDays, ct), ct);
+
+    private async Task RenewAsync(AgentStore store, ServerClient server, int renewBeforeDays, CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
         {
@@ -183,21 +249,38 @@ public sealed partial class AgentService(IOptions<AgentOptions> options, ILogger
                     server.Reload();
                     LogRenewed(_logger, tenant, server.ClientCertificate.NotAfter);
                 }
-                catch (HttpRequestException ex)
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException
+                                               or System.Security.Cryptography.CryptographicException or IOException)
                 {
-                    LogRenewFailed(_logger, ex.Message);
+                    if (ct.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    LogRenewFailed(_logger, ex is TaskCanceledException ? "no answer in time" : ex.Message);
+                    // Try again soon while the certificate still works; every 6 hours was too slow near the end.
+                    await Task.Delay(TimeSpan.FromMinutes(15), ct);
+                    continue;
                 }
             }
             await Task.Delay(TimeSpan.FromHours(6), ct);
         }
     }
 
-    private async Task StatsLoopAsync(DiskBuffer buffer, CancellationToken ct)
+    private Task StatsLoopAsync(DiskBuffer buffer, CancellationToken ct) =>
+        KeepRunningAsync("statistics", TimeSpan.FromMinutes(1), () => StatsAsync(buffer, ct), ct);
+
+    private async Task StatsAsync(DiskBuffer buffer, CancellationToken ct)
     {
         long dropped = 0, evicted = 0;
+        string? writeError = null;
         while (!ct.IsCancellationRequested)
         {
             await Task.Delay(TimeSpan.FromMinutes(1), ct);
+            if (buffer.LastWriteError is { } error && error != writeError)
+            {
+                LogBufferWriteFailed(_logger, error);
+            }
+            writeError = buffer.LastWriteError;
             if (buffer.Dropped != dropped || buffer.Evicted != evicted)
             {
                 LogDataLoss(_logger, buffer.Dropped - dropped, buffer.Evicted - evicted);
@@ -239,6 +322,18 @@ public sealed partial class AgentService(IOptions<AgentOptions> options, ILogger
     [LoggerMessage(Level = LogLevel.Warning, Message = "Could not fetch config from server ({Error}); keeping current inputs")]
     private static partial void LogConfigPollFailed(ILogger logger, string error);
 
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't read the saved config ({Error}); waiting for the server's")]
+    private static partial void LogConfigUnreadable(ILogger logger, string error);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't save the new config ({Error}); running it anyway")]
+    private static partial void LogConfigSaveFailed(ILogger logger, string error);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Agent {What} failed: {Error}. Retrying in {Pause}")]
+    private static partial void LogLoopError(ILogger logger, Exception exception, string what, string error, TimeSpan pause);
+
+    [LoggerMessage(Level = LogLevel.Critical, Message = "Agent {What} stopped ({Reason}); exiting so the service manager restarts the agent")]
+    private static partial void LogLoopEnded(ILogger logger, Exception? exception, string what, string reason);
+
     [LoggerMessage(Level = LogLevel.Information, Message = "Config changed on the server; restarting inputs")]
     private static partial void LogConfigChanged(ILogger logger);
 
@@ -250,6 +345,9 @@ public sealed partial class AgentService(IOptions<AgentOptions> options, ILogger
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Certificate renewal failed: {Error}. Will retry")]
     private static partial void LogRenewFailed(ILogger logger, string error);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Can't write to the disk buffer: {Error}. Events are dropped until it can")]
+    private static partial void LogBufferWriteFailed(ILogger logger, string error);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Data loss in the last minute: {Dropped} events dropped (writer overloaded), {Evicted} evicted (buffer full)")]
     private static partial void LogDataLoss(ILogger logger, long dropped, long evicted);
