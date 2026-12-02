@@ -36,6 +36,8 @@ curl -fsSL https://raw.githubusercontent.com/dreamingeek/dg-siem/main/deploy/age
 
 The agent is a single native binary running as the unprivileged `dg-siem-agent` user (with permission to bind ports 514/6514). Data waiting to ship is buffered under `/var/lib/dg-siem-agent/buffer` (2 GB cap by default), so a server or WAN outage doesn't lose logs. Certificates renew automatically 30 days before they expire.
 
+The agent keeps retrying on its own however long the server is away: sending backs off to once a minute. If nothing has got through for 5 minutes it also drops its connections and starts fresh ones, in case a firewall or NAT dropped them without saying so. Each part of the agent (sending, the config check-in, inputs, certificate renewal, updates) restarts itself after an error. If one stops anyway, the agent exits with an error so systemd or the Windows service manager starts it again. You shouldn't need to restart an agent by hand. If you do, its log (`journalctl -u dg-siem-agent`, or the Application event log on Windows) says what went wrong.
+
 ## 4. Configure the agent's inputs (centrally)
 
 Every agent starts with syslog on UDP/514 and TCP/514. Change it from the server, and the agent picks it up within a minute:
