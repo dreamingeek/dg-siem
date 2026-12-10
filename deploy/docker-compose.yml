@@ -15,8 +15,9 @@ services:
       - -c
       - |
         set -e
-        mkdir -p /backups/config /backups/events
+        mkdir -p /backups/config /backups/events /backups/exports
         chown 1654:1654 /backups/config && chmod 700 /backups/config
+        chown 1654:1654 /backups/exports && chmod 700 /backups/exports
         chown 101:101 /backups/events && chmod 2770 /backups/events
         chown 1654:101 /clickhouse-conf && chmod 2750 /clickhouse-conf
     volumes:
@@ -48,7 +49,7 @@ services:
       Backup__Passphrase: "${DGSIEM_BACKUP_PASSPHRASE:-}"
     volumes:
       - dg-siem-data:/var/lib/dg-siem   # agent CA + server cert (included in the nightly config backup)
-      # Nightly backups (Administration > Backups): config/ written by the server, events/ by ClickHouse. See docs/backups.md.
+      # Nightly backups (Administration > Backups): config/ written by the server, events/ by ClickHouse; exports/ holds client offboarding exports. See docs/backups.md.
       - ${DGSIEM_BACKUP_DIR:-./backups}:/backups
       # ClickHouse config the server writes (the cold-storage bucket from Administration > Storage).
       - clickhouse-conf:/var/lib/dg-siem-clickhouse

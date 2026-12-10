@@ -1,4 +1,4 @@
-# Audit log and exports
+# Audit log, exports and offboarding
 
 ## Audit log
 
@@ -44,3 +44,20 @@ GET /api/v1/export/alerts?from=-30d&to=now&rule=<id>&tenant=<slug>&format=csv|js
 GET /api/v1/export/audit?from=-30d&to=now&actor=&action=&tenant=&text=&format=csv|json
 ```
 `from` and `to` take `-15m`, `-24h`, `-7d`, `now` or an ISO time. A search export only covers the tenants the person can see. Alert history and audit exports are for global admins.
+
+## Client offboarding
+
+When a client leaves, **Administration → Tenants → Export or delete…** shows what DG SIEM holds for them and does two things:
+
+1. **Export.** Creates one zip on the server in the `exports/` folder of `DGSIEM_BACKUP_DIR` (the init container creates it; set `Offboarding__Directory` to put it elsewhere), with:
+   - `events.jsonl`: every stored event, all fields, including the original line;
+   - `metrics.jsonl`: every metric sample;
+   - `alert-history.csv`: alerts that fired for the tenant;
+   - `audit-log.csv`: audit entries involving the tenant;
+   - `agents.json`: the tenant's agents and their input settings;
+   - `README.txt`: what each file is, its record count and SHA-256.
+
+   Download it from the page, hand it over, then delete the file. Export files stay until you delete them.
+2. **Delete.** After you type the tenant's slug and confirm the client has their export (or doesn't want one), DG SIEM removes the tenant's events, metrics and source activity from ClickHouse, then its agents (they can no longer send), enrollment tokens, user access, alerts just for that tenant and their history, drop rules and packs, the tenant itself, and its ClickHouse row policy and role. ClickHouse removes the rows in the background; the page shows how many are still on disk. User accounts are kept (remove them on **Users** if they should go too), and so is the audit log.
+
+Copies in DG SIEM's backups age out with the backup retention, and the agents themselves should be uninstalled at the client. Exports, downloads, export-file deletions and the tenant deletion are recorded as `tenant.export`, `tenant.export-download`, `tenant.export-delete` and `tenant.delete`.

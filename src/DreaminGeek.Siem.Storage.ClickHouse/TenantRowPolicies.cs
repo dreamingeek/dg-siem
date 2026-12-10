@@ -130,6 +130,30 @@ public sealed partial class TenantRowPolicies : IDisposable
         }
     }
 
+    /// <summary>Removes a deleted tenant's row policies and role.</summary>
+    public async Task RemoveTenantAsync(string slug, CancellationToken ct)
+    {
+        if (!IsValidSlug(slug))
+        {
+            return;
+        }
+        await _gate.WaitAsync(ct);
+        try
+        {
+            var db = Ident(_options.Database);
+            foreach (var table in Tables)
+            {
+                await ExecAsync($"DROP ROW POLICY IF EXISTS {Ident("dgsiem_tenant_" + slug.Replace('-', '_'))} ON {db}.{table}", ct);
+            }
+            await ExecAsync($"DROP ROLE IF EXISTS {Ident(RoleName(slug))}", ct);
+            _synced.Remove(slug);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     /// <summary>The reader with no roles must see zero rows. Proves the policies are actually enforced.</summary>
     private async Task SelfTestAsync(CancellationToken ct)
     {

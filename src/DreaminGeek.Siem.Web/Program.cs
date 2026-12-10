@@ -213,6 +213,8 @@ if (!isAdminCommand)
     builder.Services.Configure<DreaminGeek.Siem.Web.Integrations.PackOptions>(builder.Configuration.GetSection(DreaminGeek.Siem.Web.Integrations.PackOptions.SectionName));
     builder.Services.AddSingleton<DreaminGeek.Siem.Web.Integrations.PackCatalog>();
     builder.Services.AddSingleton<DreaminGeek.Siem.Web.Integrations.IntegrationService>();
+    builder.Services.Configure<DreaminGeek.Siem.Web.Admin.OffboardingOptions>(builder.Configuration.GetSection(DreaminGeek.Siem.Web.Admin.OffboardingOptions.SectionName));
+    builder.Services.AddSingleton<DreaminGeek.Siem.Web.Admin.TenantOffboarding>();
 
     builder.Services.AddRazorComponents()
         .AddInteractiveServerComponents();
@@ -326,6 +328,18 @@ app.MapGet("/admin/agent-packages/{platform}/{version}", async (string platform,
     return AgentPackageStore.Platforms.Contains(platform) && packages.Find(platform, version) is { } package
         ? Results.File(packages.PackagePath(package), package.IsWindows ? "application/zip" : "application/gzip", package.PackageFile)
         : Results.NotFound();
+}).RequireAuthorization();
+// A tenant's offboarding export (Administration > Tenants > Offboard; UI port, global admins only).
+app.MapGet("/admin/tenant-exports/{file}", async (string file, HttpContext context, DreaminGeek.Siem.Web.Security.TenantAccess access,
+    DreaminGeek.Siem.Web.Admin.TenantOffboarding offboarding) =>
+{
+    var caller = await access.GetAsync(context.User, context.RequestAborted);
+    if (caller?.IsGlobalAdmin != true)
+    {
+        return Results.Forbid();
+    }
+    var path = await offboarding.ExportPathAsync(caller, file, context.RequestAborted);
+    return path is null ? Results.NotFound() : Results.File(path, "application/zip", file, enableRangeProcessing: true);
 }).RequireAuthorization();
 app.MapAgentApi();
 DreaminGeek.Siem.Web.Search.SearchEndpoints.MapSearchApi(app);
