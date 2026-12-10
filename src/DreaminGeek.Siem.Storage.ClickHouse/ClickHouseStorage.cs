@@ -17,7 +17,7 @@ public sealed record StorageStatus(
     bool TieredPolicyAvailable, int PendingMutations);
 
 /// <summary>Events and raw bytes per tenant and dataset over a recent window (what each source costs).</summary>
-public sealed record StorageUsage(string Tenant, string Dataset, long Events, long RawBytes, int RetentionDays);
+public sealed record StorageUsage(string Tenant, string Dataset, long Events, long RawBytes);
 
 /// <summary>An S3-compatible bucket for the cold tier. <paramref name="Endpoint"/> is the bucket URL plus a folder, ending in <c>/</c>.</summary>
 public sealed record ColdBucket(string Endpoint, string AccessKeyId, string SecretAccessKey);
@@ -70,17 +70,22 @@ public sealed partial class ClickHouseStorage(ClickHouseClient client, IOptions<
         return new StorageStatus(disks, volumes, policy, ttl, tiered, pending);
     }
 
-    /// <summary>Events and raw size per tenant and dataset over the last <paramref name="days"/> days, largest first.</summary>
+    /// <summary>
+    /// Events and raw size per tenant and dataset received in the last <paramref name="days"/> days (at most 35),
+    /// largest first. Read from the hourly <c>source_activity</c> totals the ingest keeps up, not from the events:
+    /// summing the raw text of a week of events read every byte of it, which took over a minute on a cold cache.
+    /// </summary>
     public async Task<IReadOnlyList<StorageUsage>> GetUsageAsync(int days, CancellationToken ct)
     {
         var usage = new List<StorageUsage>();
-        var sql = $"SELECT tenant_id, event_dataset, toInt64(count()), toInt64(sum(length(raw) + length(message))), toInt32(max(retention_days)) " +
-                  $"FROM {Table} WHERE timestamp >= now64(3) - toIntervalDay({{days:UInt16}}) GROUP BY tenant_id, event_dataset ORDER BY 4 DESC LIMIT 500";
+        var sql = $"SELECT tenant_id, event_dataset, toInt64(sum(events)), toInt64(sum(bytes)) " +
+                  $"FROM {Db}.source_activity WHERE hour >= toStartOfHour(now()) - toIntervalDay({{days:UInt16}}) " +
+                  "GROUP BY tenant_id, event_dataset ORDER BY 4 DESC LIMIT 500";
         var parameters = new ClickHouseParameterCollection { new ClickHouseDbParameter { ParameterName = "days", Value = (ushort)days, ClickHouseType = "UInt16" } };
         await using var reader = await client.ExecuteReaderAsync(sql, parameters, ReadOnly(), ct);
         while (await reader.ReadAsync(ct))
         {
-            usage.Add(new StorageUsage(reader.GetString(0), reader.GetString(1), reader.GetInt64(2), reader.GetInt64(3), reader.GetInt32(4)));
+            usage.Add(new StorageUsage(reader.GetString(0), reader.GetString(1), reader.GetInt64(2), reader.GetInt64(3)));
         }
         return usage;
     }

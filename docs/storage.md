@@ -24,7 +24,7 @@ The suggested rules (loaded until you save your own; **Suggested rules** brings 
 
 Searches go back a year at most from the time picker (**Last year**); longer retention is still searchable with a custom range.
 
-**What each source costs** lists the last 7 days per tenant and dataset: events and raw size per day, how long they're kept, and the raw size that adds up to. ClickHouse stores roughly a fifth to a tenth of that after compression. It's the place to find what to shorten or drop (Drop rules).
+**What each source costs** lists the last 7 days per tenant and dataset (by when events arrived, from the hourly totals the ingest keeps, so it loads instantly): events and raw size per day, how long they're kept, and the raw size that adds up to. ClickHouse stores roughly a fifth to a tenth of that after compression. It's the place to find what to shorten or drop (Drop rules).
 
 ## Cold tier (S3)
 
