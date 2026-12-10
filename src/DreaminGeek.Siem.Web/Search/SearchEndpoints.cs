@@ -24,7 +24,7 @@ public static class SearchEndpoints
         }).RequireAuthorization();
 
         // POST /api/v1/search {"query":"dataset=unifi.firewall | top src","earliest":"-24h","latest":"now"}
-        app.MapPost("/api/v1/search", async (SearchRequest request, ClaimsPrincipal user, TenantAccess access, SearchService search, CancellationToken ct) =>
+        app.MapPost("/api/v1/search", async (SearchRequest request, ClaimsPrincipal user, TenantAccess access, SearchService search, Audit.AuditLog audit, CancellationToken ct) =>
         {
             var userAccess = await access.GetAsync(user, ct);
             if (userAccess is null)
@@ -50,6 +50,9 @@ public static class SearchEndpoints
             }
 
             var response = await search.RunAsync(request.Query, from, to, tenants, ct);
+            audit.Record(userAccess, Audit.AuditActions.Search, tenants, request.Query,
+                $"API; {from.UtcDateTime:yyyy-MM-dd HH:mm:ss}Z to {to.UtcDateTime:yyyy-MM-dd HH:mm:ss}Z; " +
+                (response.Result is { } found ? $"{found.Rows.Count} rows" : $"error: {response.Error}"));
             if (response.Result is not { } result)
             {
                 return Results.BadRequest(new { error = response.Error, position = response.ErrorPosition });

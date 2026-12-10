@@ -8,6 +8,7 @@
 @inject AgentHealth Health
 @inject SettingsStore Settings
 @inject TenantAccess Access
+@inject DreaminGeek.Siem.Web.Audit.AuditLog Audit
 
 <PageTitle>Agent updates · DG SIEM</PageTitle>
 
@@ -161,6 +162,7 @@
         {
             await using var stream = e.File.OpenReadStream(maxAllowedSize: 200L * 1024 * 1024);
             var added = await Packages.AddAsync(e.File.Name, stream, (await AuthState).User.Identity?.Name, CancellationToken.None);
+            Audit.Record(_access, "agent.package-upload", target: e.File.Name);
             _outcome = new(true, $"{PlatformName(added.Platform)} {added.Version} is ready" + (_autoUpdate ? "; agents will pick it up within 15 minutes." : "."));
             await LoadAsync();
         }

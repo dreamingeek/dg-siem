@@ -6,6 +6,7 @@
 @attribute [AllowAnonymous]
 @layout DreaminGeek.Siem.Web.Components.Layout.EmptyLayout
 @inject SignInManager<SiemUser> SignIn
+@inject DreaminGeek.Siem.Web.Audit.AuditLog Audit
 @inject NavigationManager Nav
 
 <PageTitle>Recovery code · DG SIEM</PageTitle>
@@ -46,7 +47,11 @@
     private async Task VerifyAsync()
     {
         var code = TwoFactor.CleanRecoveryCode(Input!.Code);
+        var who = await SignIn.GetTwoFactorAuthenticationUserAsync();
         var result = code.Length == 0 ? SignInResult.Failed : await SignIn.TwoFactorRecoveryCodeSignInAsync(code);
+        Audit.Record(who?.Id, who is null ? "unknown" : null,
+            result.Succeeded ? DreaminGeek.Siem.Web.Audit.AuditActions.SignIn : DreaminGeek.Siem.Web.Audit.AuditActions.SignInFailed,
+            detail: result.Succeeded ? "password + recovery code" : result.IsLockedOut ? "locked after too many attempts" : "wrong recovery code");
         if (result.Succeeded)
         {
             // Send them to set up their authenticator again if they've lost it.

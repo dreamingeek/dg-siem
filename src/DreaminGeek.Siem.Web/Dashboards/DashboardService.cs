@@ -23,7 +23,8 @@ public sealed class DashboardModel
 }
 
 /// <summary>Dashboards (global admins only) and running their panels' searches.</summary>
-public sealed class DashboardService(IDbContextFactory<SiemDbContext> dbFactory, SearchService search, IQueryParser parser, TenantAccess access)
+public sealed class DashboardService(IDbContextFactory<SiemDbContext> dbFactory, SearchService search, IQueryParser parser, TenantAccess access,
+    Audit.AuditLog audit)
 {
     public static readonly (string Value, string Label)[] Ranges =
         [("-15m", "Last 15 minutes"), ("-1h", "Last hour"), ("-4h", "Last 4 hours"), ("-24h", "Last 24 hours"), ("-7d", "Last 7 days"), ("-30d", "Last 30 days")];
@@ -79,6 +80,7 @@ public sealed class DashboardService(IDbContextFactory<SiemDbContext> dbFactory,
         };
         db.Dashboards.Add(dashboard);
         await db.SaveChangesAsync(ct);
+        audit.Record(caller, "dashboard.create", target: dashboard.Name);
         return dashboard.Id;
     }
 
@@ -105,6 +107,7 @@ public sealed class DashboardService(IDbContextFactory<SiemDbContext> dbFactory,
         d.LayoutJson = PanelJson.Serialize(model.Panels);
         d.UpdatedAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync(ct);
+        audit.Record(caller, "dashboard.update", target: d.Name, detail: $"{model.Panels.Count} panels");
     }
 
     /// <summary>Appends a panel below the existing ones (e.g. "Add to dashboard" from a search).</summary>
@@ -123,7 +126,9 @@ public sealed class DashboardService(IDbContextFactory<SiemDbContext> dbFactory,
     {
         await access.RequireGlobalAdminAsync(caller, "Only global admins can use dashboards.", ct);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var name = await db.Dashboards.Where(d => d.Id == id).Select(d => d.Name).SingleOrDefaultAsync(ct);
         await db.Dashboards.Where(d => d.Id == id).ExecuteDeleteAsync(ct);
+        audit.Record(caller, "dashboard.delete", target: name);
     }
 
     public async Task<Guid> DuplicateAsync(UserAccess caller, Guid id, CancellationToken ct)

@@ -53,9 +53,31 @@ public static class AdminCli
     public static bool IsCommand(string[] args) =>
         args.Length > 0 && args[0] is "tenant" or "token" or "agent" or "drop" or "user" or "sso" or "backup" or "help" or "--help";
 
+    /// <summary>Runs one admin command. Any command that changes something is recorded in the audit log as "cli".</summary>
     public static async Task<int> RunAsync(IServiceProvider services, string[] args)
     {
+        ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(args);
+        var code = await RunCommandAsync(services, args);
+        var readOnly = args is [] or ["help" or "--help", ..] or [_, "list", ..] or ["agent", "config", "get", ..];
+        if (code == 0 && !readOnly)
+        {
+            var audit = services.GetRequiredService<DreaminGeek.Siem.Web.Audit.AuditLog>();
+            audit.Record(UserAccess.Shell, "cli", target: string.Join(' ', args));
+            try
+            {
+                await audit.FlushAsync();
+            }
+            catch (Exception ex) when (ex is DbUpdateException or Npgsql.NpgsqlException or InvalidOperationException)
+            {
+                Console.Error.WriteLine($"Done, but couldn't write the audit log: {ex.Message}");
+            }
+        }
+        return code;
+    }
+
+    private static async Task<int> RunCommandAsync(IServiceProvider services, string[] args)
+    {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<SiemDbContext>();
         var ca = scope.ServiceProvider.GetRequiredService<CertificateAuthority>();

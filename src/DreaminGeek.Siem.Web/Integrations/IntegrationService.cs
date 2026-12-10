@@ -44,7 +44,8 @@ public sealed class IntegrationService(
     PackCatalog catalog,
     TenantAccess access,
     AdminService admin,
-    SearchService search)
+    SearchService search,
+    Audit.AuditLog audit)
 {
     private const string Denied = "Only global admins can manage integrations.";
 
@@ -115,6 +116,7 @@ public sealed class IntegrationService(
         }
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        audit.Record(caller, "pack.install", turnedOn, packId);
         return report with { TurnedOnFor = turnedOn };
     }
 
@@ -188,6 +190,7 @@ public sealed class IntegrationService(
         await db.InstalledPacks.Where(p => p.PackId == packId).ExecuteDeleteAsync(ct);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        audit.Record(caller, "pack.uninstall", target: packId);
         return new PackSyncReport(0, 0, removed, kept);
     }
 
@@ -216,6 +219,7 @@ public sealed class IntegrationService(
             Token = NeedsToken(pack) ? NewToken() : null,
         });
         await db.SaveChangesAsync(ct);
+        audit.Record(caller, "pack.enable", [tenantSlug], packId);
     }
 
     /// <summary>Turns the pack off for a tenant: its alerts stop running there. Agent inputs are left alone.</summary>
@@ -224,6 +228,7 @@ public sealed class IntegrationService(
         await access.RequireGlobalAdminAsync(caller, Denied, ct);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         await db.TenantPacks.Where(p => p.PackId == packId && p.Tenant.Slug == tenantSlug).ExecuteDeleteAsync(ct);
+        audit.Record(caller, "pack.disable", [tenantSlug], packId);
     }
 
     /// <summary>

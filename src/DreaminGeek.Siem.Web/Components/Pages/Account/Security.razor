@@ -9,6 +9,7 @@
 @inject SettingsStore Settings
 @inject TwoFactorPolicy Policy
 @inject SsoService Sso
+@inject DreaminGeek.Siem.Web.Audit.AuditLog Audit
 @inject NavigationManager Nav
 
 <PageTitle>Your account · DG SIEM</PageTitle>
@@ -292,6 +293,7 @@
             await Users.RemoveLoginAsync(_user, login.LoginProvider, login.ProviderKey);
         }
         _confirmUnlink = false;
+        Audit.Record(_user.Id, null, "account.sso-unlink");
         await RefreshStatusAsync();
         _busy = false;
         // Removing a login updates the security stamp, which ends single sign-on sessions in other browsers; re-issue this one.
@@ -334,6 +336,7 @@
                 return;
             }
             await Users.SetTwoFactorEnabledAsync(_user, true);
+            Audit.Record(_user.Id, null, "account.2fa-on");
             _newCodes = (await Users.GenerateNewTwoFactorRecoveryCodesAsync(_user, TwoFactor.RecoveryCodeCount))?.ToList();
             _setupKey = _qrSvg = null;
             Policy.Forget(_user.Id);
@@ -359,6 +362,7 @@
         }
         _busy = true;
         _newCodes = (await Users.GenerateNewTwoFactorRecoveryCodesAsync(_user, TwoFactor.RecoveryCodeCount))?.ToList();
+        Audit.Record(_user.Id, null, "account.2fa-new-recovery-codes");
         await RefreshStatusAsync();
         _busy = false;
     }
@@ -372,6 +376,7 @@
         }
         _busy = true;
         await Users.ResetAuthenticatorKeyAsync(_user);
+        Audit.Record(_user.Id, null, "account.2fa-new-phone");
         var key = await Users.GetAuthenticatorKeyAsync(_user);
         _setupKey = key;
         _qrSvg = TwoFactor.QrSvg(TwoFactor.OtpAuthUri(_user.Email ?? _user.UserName ?? "user", key!));
@@ -389,6 +394,7 @@
         _busy = true;
         await Users.SetTwoFactorEnabledAsync(_user, false);
         await Users.ResetAuthenticatorKeyAsync(_user);
+        Audit.Record(_user.Id, null, "account.2fa-off");
         _confirmOff = false;
         Policy.Forget(_user.Id);
         await RefreshStatusAsync();
@@ -419,6 +425,7 @@
         try
         {
             var result = await Users.ChangePasswordAsync(_user, _currentPassword, _newPassword);
+            Audit.Record(_user.Id, null, result.Succeeded ? "account.password-change" : "account.password-change-failed");
             if (!result.Succeeded)
             {
                 _passwordStatus = new(false, string.Join(" ", result.Errors.Select(e => e.Code == "PasswordMismatch" ? "The current password is wrong." : e.Description)));

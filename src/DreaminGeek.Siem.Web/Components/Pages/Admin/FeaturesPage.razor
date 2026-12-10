@@ -9,6 +9,7 @@
 @inject ThreatIntelService ThreatIntel
 @inject TenantAccess Access
 @inject NavigationManager Nav
+@inject DreaminGeek.Siem.Web.Audit.AuditLog Audit
 
 <PageTitle>Features · DG SIEM</PageTitle>
 
@@ -91,6 +92,7 @@
         }
         _busy = true;
         await ThreatIntel.SetEnabledAsync(on, CancellationToken.None);
+        Audit.Record(_access, on ? "feature.threat-intel-on" : "feature.threat-intel-off");
         // Reload, so the menu shows (or drops) Threat intel.
         Nav.NavigateTo($"admin/features?saved=threat-intel-{(on ? "on" : "off")}", forceLoad: true);
     }

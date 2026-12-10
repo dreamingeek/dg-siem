@@ -156,6 +156,10 @@ if (!isAdminCommand)
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddScoped<Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider, DreaminGeek.Siem.Web.Security.RevalidatingIdentityStateProvider>();
 builder.Services.AddSingleton<DreaminGeek.Siem.Web.Security.TenantAccess>();
+// The access audit log (sign-ins, searches, exports, changes). The writer runs in the server; the CLI flushes its own.
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<DreaminGeek.Siem.Web.Audit.AuditLog>();
+builder.Services.AddSingleton<DreaminGeek.Siem.Web.Audit.AuditQuery>();
 
 if (!isAdminCommand)
 {
@@ -198,6 +202,7 @@ if (!isAdminCommand)
     builder.Services.AddSingleton<DreaminGeek.Siem.Web.Health.HealthService>();
     builder.Services.AddHostedService(sp => sp.GetRequiredService<DreaminGeek.Siem.Web.Storage.RetentionService>());
     builder.Services.AddHostedService(sp => sp.GetRequiredService<DreaminGeek.Siem.Web.Backups.BackupService>());
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<DreaminGeek.Siem.Web.Audit.AuditLog>());
     builder.Services.AddSingleton<DreaminGeek.Siem.Web.Security.TwoFactorPolicy>();
     builder.Services.AddRequestDecompression();
     builder.Services.AddSingleton<DreaminGeek.Siem.Web.Search.SearchService>();
@@ -300,8 +305,12 @@ app.MapGet("/account/refresh", async (string? returnUrl, HttpContext context, Si
     }
     return Results.LocalRedirect(DreaminGeek.Siem.Web.Security.ReturnUrls.Safe(returnUrl));
 }).RequireAuthorization();
-app.MapPost("/account/logout", async (SignInManager<SiemUser> signIn) =>
+app.MapPost("/account/logout", async (SignInManager<SiemUser> signIn, HttpContext context, DreaminGeek.Siem.Web.Audit.AuditLog audit) =>
 {
+    if (Guid.TryParse(context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var userId))
+    {
+        audit.Record(userId, null, DreaminGeek.Siem.Web.Audit.AuditActions.SignOut);
+    }
     await signIn.SignOutAsync();
     return Results.LocalRedirect("/account/login");
 });
@@ -320,6 +329,7 @@ app.MapGet("/admin/agent-packages/{platform}/{version}", async (string platform,
 }).RequireAuthorization();
 app.MapAgentApi();
 DreaminGeek.Siem.Web.Search.SearchEndpoints.MapSearchApi(app);
+DreaminGeek.Siem.Web.Export.ExportEndpoints.MapExportApi(app);
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()

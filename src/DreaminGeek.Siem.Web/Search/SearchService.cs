@@ -16,12 +16,49 @@ public sealed partial class SearchService(
     IQueryParser parser, IQueryCompiler compiler, IQueryExecutor executor, ILogger<SearchService> logger)
 {
     /// <param name="tenants">From <see cref="Security.TenantAccess"/> only, never from the client.</param>
-    public async Task<SearchResponse> RunAsync(string query, DateTimeOffset from, DateTimeOffset to, IReadOnlyList<string> tenants, CancellationToken ct)
+    public Task<SearchResponse> RunAsync(string query, DateTimeOffset from, DateTimeOffset to, IReadOnlyList<string> tenants, CancellationToken ct) =>
+        RunAsync(query, from, to, tenants, rowCap: null, ct);
+
+    /// <summary>Most rows an export returns.</summary>
+    public const int ExportMaxRows = 100_000;
+
+    /// <summary>
+    /// For an export: up to <see cref="ExportMaxRows"/> rows. A plain events search (no <c>table</c>, <c>stats</c>, …)
+    /// also gets the fields an examiner would want, including the original log line (<c>raw</c>).
+    /// </summary>
+    public async Task<SearchResponse> ExportAsync(string query, DateTimeOffset from, DateTimeOffset to, IReadOnlyList<string> tenants, CancellationToken ct)
+    {
+        query ??= string.Empty;
+        try
+        {
+            var probe = compiler.Compile(parser.Parse(query), new QueryRequest(query, from, to, tenants) { RowCap = ExportMaxRows });
+            if (probe.Shape == ResultShape.Events && probe.Columns.Take(DefaultEventColumns.Length).SequenceEqual(DefaultEventColumns))
+            {
+                query = query.TrimEnd() + " | table " + string.Join(", ", ExportEventColumns.Concat(probe.Columns.Except(ExportEventColumns)));
+            }
+        }
+        catch (QueryParseException)
+        {
+            // RunAsync reports it.
+        }
+        return await RunAsync(query, from, to, tenants, ExportMaxRows, ct);
+    }
+
+    /// <summary>The columns a plain events search returns (the query library's default set).</summary>
+    private static readonly string[] DefaultEventColumns = ["@timestamp", "tenant", "host.name", "event.dataset", "log.level", "message", "event.id"];
+
+    private static readonly string[] ExportEventColumns =
+    [
+        "@timestamp", "tenant", "host.name", "event.dataset", "event.action", "event.outcome", "log.level", "source.ip", "destination.ip",
+        "user.name", "message", "raw", "event.id",
+    ];
+
+    private async Task<SearchResponse> RunAsync(string query, DateTimeOffset from, DateTimeOffset to, IReadOnlyList<string> tenants, int? rowCap, CancellationToken ct)
     {
         CompiledQuery compiled;
         try
         {
-            compiled = compiler.Compile(parser.Parse(query ?? string.Empty), new QueryRequest(query ?? string.Empty, from, to, tenants));
+            compiled = compiler.Compile(parser.Parse(query ?? string.Empty), new QueryRequest(query ?? string.Empty, from, to, tenants) { RowCap = rowCap });
         }
         catch (QueryParseException ex)
         {

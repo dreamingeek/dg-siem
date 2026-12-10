@@ -279,3 +279,29 @@ public sealed class TenantPack
     public string? Token { get; set; }
     public DateTimeOffset EnabledAt { get; set; } = DateTimeOffset.UtcNow;
 }
+
+/// <summary>
+/// One entry in the access audit log: a sign-in, a search, an export, a settings change. Written only by the
+/// server's audit writer, never updated or deleted by the app. Each entry's <see cref="Hash"/> covers its fields and
+/// the previous entry's hash, so an edited or removed entry breaks the chain from that point on.
+/// </summary>
+public sealed class AuditEntry
+{
+    public long Id { get; set; }
+    public DateTimeOffset At { get; set; }
+    /// <summary>The DG SIEM user, when there is one (not for a failed sign-in or the CLI).</summary>
+    public Guid? UserId { get; set; }
+    /// <summary>Their email at the time, the email someone tried to sign in as, or "cli" / "system".</summary>
+    public required string Actor { get; set; }
+    /// <summary>What happened, e.g. <c>sign-in</c>, <c>search</c>, <c>export.search</c>, <c>user.create</c>.</summary>
+    public required string Action { get; set; }
+    /// <summary>Tenant slugs it concerned (a search's tenants, the tenant an agent belongs to); empty for server-wide.</summary>
+    public List<string> Tenants { get; set; } = [];
+    /// <summary>What it was done to: a user's email, an alert's name, a search's query.</summary>
+    public string? Target { get; set; }
+    /// <summary>Anything else worth keeping: the time range searched, rows returned, what changed.</summary>
+    public string? Detail { get; set; }
+    public string? ClientIp { get; set; }
+    /// <summary>SHA-256 (hex) of the previous entry's hash and this entry's fields.</summary>
+    public required string Hash { get; set; }
+}

@@ -10,6 +10,7 @@
 @inject IJSRuntime JS
 @inject NavigationManager Nav
 @inject DreaminGeek.Siem.Alerting.SettingsStore Settings
+@inject DreaminGeek.Siem.Web.Audit.AuditLog Audit
 
 <PageTitle>@(_model?.Name ?? "Dashboard") · DG SIEM</PageTitle>
 
@@ -237,6 +238,10 @@
         _zone = (await Settings.GetGeneralAsync(CancellationToken.None)).Zone;
         await LoadAsync();
         _editing = EditParam == "1" && _model is not null;
+        if (_model is not null && RendererInfo.IsInteractive)
+        {
+            Audit.Record(_access, DreaminGeek.Siem.Web.Audit.AuditActions.DashboardView, _access!.Tenants, _model.Name, $"{_range}");
+        }
     }
 
     private async Task LoadAsync()

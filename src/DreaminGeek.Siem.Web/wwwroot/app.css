@@ -448,3 +448,7 @@ fieldset legend.form-label { float: none; font-size: 0.8125rem; }
 /* Page loading: shown while a page fetches its data. Slow pages skip their load while prerendering, so this shows at once. */
 .dg-loading { display: flex; flex-direction: column; gap: 0.5rem; max-width: 20rem; padding: 2rem 0; color: var(--dg-muted); font-size: 0.8125rem; }
 .dg-loading .dg-loading-bar { width: 100%; }
+
+/* Audit log: long queries wrap instead of widening the table. */
+.dg-audit-target code { white-space: pre-wrap; word-break: break-word; }
+.dg-audit-target { max-width: 32rem; }
