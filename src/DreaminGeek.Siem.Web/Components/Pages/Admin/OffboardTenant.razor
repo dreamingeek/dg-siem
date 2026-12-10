@@ -1,0 +1,254 @@
+@page "/admin/tenants/{Slug}/offboard"
+@rendermode InteractiveServer
+@implements IDisposable
+@using System.Globalization
+@using DreaminGeek.Siem.Web.Admin
+@using DreaminGeek.Siem.Web.Security
+@inject TenantOffboarding Offboarding
+@inject TenantAccess Access
+
+<PageTitle>Offboard @Slug · DG SIEM</PageTitle>
+
+<div class="dg-page-head">
+    <h1>Export or delete @(_summary?.Name ?? Slug)</h1>
+    <p><a href="admin/tenants">Tenants</a> / @Slug. For a client who's leaving: hand them (or keep) a full export of their data, then delete it from DG SIEM.</p>
+</div>
+
+<AdminOnly Access="_access" Loading="!_loaded">
+    @if (_deleted is { } d)
+    {
+        <section class="dg-panel mb-3">
+            <header><h2>Deleted</h2></header>
+            <div class="dg-body">
+                <p>
+                    Tenant <strong>@d.Slug</strong> is gone, with its @d.Agents agent(s), @d.Members user access, @d.AlertRules alert(s) and @d.AlertFirings alert firings.
+                    ClickHouse is removing its @d.Events.ToString("N0", CultureInfo.InvariantCulture) events and @d.Metrics.ToString("N0", CultureInfo.InvariantCulture) metric samples in the background:
+                    @if (_pending is null or > 0)
+                    {
+                        <span>@((_pending ?? d.Events).ToString("N0", CultureInfo.InvariantCulture)) still on disk. <button type="button" class="btn btn-sm btn-link p-0" @onclick="CheckPendingAsync">Check again</button></span>
+                    }
+                    else
+                    {
+                        <span class="text-success">done, nothing left on disk.</span>
+                    }
+                </p>
+                @if (d.StorageWarning is { } w)
+                {
+                    <p class="text-warning small">@w</p>
+                }
+                <p class="small text-body-secondary mb-0">
+                    Still to do: copies remain in backups until they age out (see Backups), and in any export files below until you delete them.
+                    The audit log keeps its record of this tenant, including this deletion. Uninstall the agents at the client's site; they can no longer send.
+                </p>
+            </div>
+        </section>
+    }
+    else if (_summary is null)
+    {
+        <p>No tenant '@Slug'.</p>
+    }
+    else
+    {
+        var s = _summary;
+        <section class="dg-panel mb-3">
+            <header><h2>What @s.Name has</h2></header>
+            <div class="dg-body">
+                <dl class="dg-facts">
+                    <dt>Events</dt>
+                    <dd>@s.Events.ToString("N0", CultureInfo.InvariantCulture)@(s.Oldest is { } o ? $", {o:yyyy-MM-dd} to {s.Newest:yyyy-MM-dd}" : "")</dd>
+                    <dt>Metric samples</dt><dd>@s.Metrics.ToString("N0", CultureInfo.InvariantCulture)</dd>
+                    <dt>Agents</dt><dd>@s.Agents</dd>
+                    <dt>Users with access</dt>
+                    <dd>
+                        @s.Members
+                        @if (s.UsersOnlyHere.Count > 0)
+                        {
+                            <span class="text-body-secondary ms-1">(@string.Join(", ", s.UsersOnlyHere) can see only this tenant: afterwards they'll see nothing; remove them on <a href="admin/users">Users</a> if they should go too)</span>
+                        }
+                    </dd>
+                    <dt>Alerts</dt><dd>@s.AlertRules just for this tenant, @s.AlertFirings.ToString("N0", CultureInfo.InvariantCulture) firings in the history</dd>
+                    <dt>Drop rules, packs</dt><dd>@s.DropRules, @s.Packs</dd>
+                </dl>
+            </div>
+        </section>
+
+        <section class="dg-panel mb-3">
+            <header><h2>1. Export</h2></header>
+            <div class="dg-body">
+                <p class="small">
+                    One zip with every event (JSON lines, including the original log lines), every metric sample, the alert history, the audit log entries
+                    about this tenant, its agents' settings and its incident cases (with a printable report of each), plus a README with a SHA-256 of each file. It's written on the server under the backup folder
+                    (<code>exports/</code>); large tenants take a while.
+                </p>
+                <div class="d-flex gap-3 align-items-center mb-2">
+                    <button type="button" class="btn btn-sm btn-primary" disabled="@(_progress is { Done: false })" @onclick="ExportAsync">Create the export</button>
+                    @if (_progress is { } p)
+                    {
+                        @if (!p.Done)
+                        {
+                            <span class="small">@p.Step… @Size(p.Bytes) so far</span>
+                        }
+                        else if (p.Error is not null)
+                        {
+                            <span class="small text-danger">The export failed: @p.Error</span>
+                        }
+                    }
+                    @if (_error is not null)
+                    {
+                        <span class="small text-danger">@_error</span>
+                    }
+                </div>
+                @if (_files.Count > 0)
+                {
+                    <table class="table table-sm mb-0">
+                        <thead><tr><th>Export</th><th class="num">Size</th><th>Created (UTC)</th><th></th></tr></thead>
+                        <tbody>
+                            @foreach (var f in _files)
+                            {
+                                <tr>
+                                    <td><a href="@($"admin/tenant-exports/{f.Name}")" download data-enhance-nav="false">@f.Name</a></td>
+                                    <td class="num">@Size(f.Bytes)</td>
+                                    <td>@f.Created.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)</td>
+                                    <td class="text-end"><button type="button" class="btn btn-sm btn-link text-danger p-0" @onclick="() => DeleteFileAsync(f.Name)">Delete file</button></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </div>
+        </section>
+
+        <section class="dg-panel mb-3 dg-danger-zone">
+            <header><h2>2. Delete</h2></header>
+            <div class="dg-body">
+                <p class="small">
+                    Deletes everything above from DG SIEM: the stored events and metrics, the agents (they can't send again), who has access, the alerts just for
+                    this tenant and their history, drop rules and packs, Microsoft 365 connections, incident cases, and the tenant itself. User accounts and the audit log are kept. This can't be undone,
+                    except by restoring a backup.
+                </p>
+                <form class="row g-2 align-items-end" @onsubmit="DeleteAsync" @onsubmit:preventDefault autocomplete="off">
+                    <div class="col-sm-5">
+                        <label class="form-label small" for="confirm">Type <code>@Slug</code> to confirm</label>
+                        <input id="confirm" class="form-control form-control-sm" @bind="_confirm" @bind:event="oninput" spellcheck="false" />
+                    </div>
+                    <div class="col-sm-7">
+                        <div class="form-check small mb-1">
+                            <input id="exported" class="form-check-input" type="checkbox" @bind="_exported" />
+                            <label class="form-check-label" for="exported">The client has their export, or doesn't want one</label>
+                        </div>
+                        <button type="submit" class="btn btn-sm btn-danger" disabled="@(_busy || _confirm.Trim() != Slug || !_exported || _progress is { Done: false })">
+                            @(_busy ? "Deleting…" : $"Delete {Slug} and its data")
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </section>
+    }
+</AdminOnly>
+
+@code {
+    [Parameter]
+    public string Slug { get; set; } = string.Empty;
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private UserAccess? _access;
+    private bool _loaded;
+    private TenantDataSummary? _summary;
+    private IReadOnlyList<TenantExportFile> _files = [];
+    private TenantExportProgress? _progress;
+    private TenantDeletion? _deleted;
+    private long? _pending;
+    private string _confirm = string.Empty;
+    private bool _exported;
+    private bool _busy;
+    private string? _error;
+    private Timer? _poll;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!RendererInfo.IsInteractive)
+        {
+            return;
+        }
+        _access = await Access.GetAsync((await AuthState).User, CancellationToken.None);
+        if (_access?.IsGlobalAdmin == true)
+        {
+            _summary = await Offboarding.SummaryAsync(_access, Slug, CancellationToken.None);
+            _files = await Offboarding.ListExportsAsync(_access, Slug, CancellationToken.None);
+            _progress = Offboarding.Progress(Slug);
+            if (_progress is { Done: false })
+            {
+                StartPolling();
+            }
+        }
+        _loaded = true;
+    }
+
+    private async Task ExportAsync()
+    {
+        _error = null;
+        try
+        {
+            await Offboarding.StartExportAsync(_access, Slug, CancellationToken.None);
+            _progress = Offboarding.Progress(Slug);
+            StartPolling();
+        }
+        catch (AdminException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private void StartPolling()
+    {
+        _poll?.Dispose();
+        _poll = new Timer(_ => InvokeAsync(async () =>
+        {
+            _progress = Offboarding.Progress(Slug);
+            if (_progress is null or { Done: true })
+            {
+                _poll?.Dispose();
+                _files = await Offboarding.ListExportsAsync(_access, Slug, CancellationToken.None);
+            }
+            StateHasChanged();
+        }), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2));
+    }
+
+    private async Task DeleteFileAsync(string file)
+    {
+        await Offboarding.DeleteExportAsync(_access, file, CancellationToken.None);
+        _files = await Offboarding.ListExportsAsync(_access, Slug, CancellationToken.None);
+    }
+
+    private async Task DeleteAsync()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            _deleted = await Offboarding.DeleteTenantAsync(_access, Slug, _confirm, CancellationToken.None);
+            await CheckPendingAsync();
+        }
+        catch (AdminException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task CheckPendingAsync() => _pending = await Offboarding.PendingDeleteAsync(_access, Slug, CancellationToken.None);
+
+    private static string Size(long bytes) => bytes switch
+    {
+        < 1 << 20 => $"{bytes / 1024.0:0.#} KB",
+        < 1 << 30 => $"{bytes / 1048576.0:0.#} MB",
+        _ => $"{bytes / 1073741824.0:0.##} GB",
+    };
+
+    public void Dispose() => _poll?.Dispose();
+}

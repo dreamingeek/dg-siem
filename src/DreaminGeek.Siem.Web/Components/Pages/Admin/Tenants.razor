@@ -54,7 +54,7 @@
                             <td class="num">@t.Agents</td>
                             <td class="num">@t.Users</td>
                             <td>@t.CreatedAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
-                            <td class="text-end"><a href="@($"search?q=*&tenant={t.Slug}")">Search events</a></td>
+                            <td class="text-end text-nowrap"><a href="@($"search?q=*&tenant={t.Slug}")">Search events</a> · <a href="@($"admin/tenants/{t.Slug}/offboard")">Export or delete…</a></td>
                         </tr>
                     }
                     @if (_tenants.Count == 0)

@@ -121,7 +121,15 @@ else if (_access is not null)
             {
                 <a class="btn btn-sm btn-outline-secondary" href="@AlertLink">Create alert</a>
                 <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="StartAddToDashboardAsync">Add to dashboard</button>
+                @if (_result is not null && _ranFrom is not null)
+                {
+                    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => { _caseSearch = !_caseSearch; _caseNotice = null; }">Add to a case</button>
+                }
             }
+        }
+        @if (_caseNotice is { } caseNumber)
+        {
+            <span class="text-success">Added to <a href="@($"cases/{caseNumber}")">case @caseNumber</a>.</span>
         }
         @if (_dashNotice is { } added)
         {
@@ -132,6 +140,11 @@ else if (_access is not null)
             <span class="text-success">@_notice</span>
         }
     </div>
+    @if (_caseSearch && _ranFrom is { } caseFrom && _ranTo is { } caseTo)
+    {
+        <AddToCase Access="_access" Tenant="@_ranTenant" Query="@_ranQuery" From="caseFrom" To="caseTo"
+                   OnAdded="n => { _caseNotice = n; _caseSearch = false; }" OnClose="() => _caseSearch = false" />
+    }
 
     @if (_error is not null)
     {
@@ -269,11 +282,24 @@ else if (_access is not null)
                             <span>Loading…</span>
                         }
                     </h2>
-                    <button type="button" class="btn-close" aria-label="Close" @onclick="CloseDetail"></button>
+                    @if (_detail is not null && _access?.IsGlobalAdmin == true)
+                    {
+                        <button type="button" class="btn btn-sm btn-outline-secondary ms-auto me-3" @onclick="() => { _caseEvent = !_caseEvent; _caseEventNotice = null; }">Add to a case</button>
+                    }
+                    <button type="button" class="btn-close@(_detail is not null && _access?.IsGlobalAdmin == true ? " ms-0" : "")" aria-label="Close" @onclick="CloseDetail"></button>
                 </div>
                 @if (_detail is { } detail)
                 {
                     <div class="modal-body small">
+                        @if (_caseEventNotice is { } en)
+                        {
+                            <p class="text-success">Added to <a href="@($"cases/{en}")">case @en</a>.</p>
+                        }
+                        @if (_caseEvent)
+                        {
+                            <AddToCase Access="_access" Tenant="@detail.Tenant" Event="detail" SuggestedTitle="@($"Investigate {detail.HostName}")"
+                                       OnAdded="n => { _caseEventNotice = n; _caseEvent = false; }" OnClose="() => _caseEvent = false" />
+                        }
                         <ul class="nav nav-tabs mb-3">
                             <li class="nav-item"><button type="button" class="nav-link @(_tab == 0 ? "active" : "")" @onclick="() => _tab = 0">Fields</button></li>
                             <li class="nav-item"><button type="button" class="nav-link @(_tab == 1 ? "active" : "")" @onclick="() => _tab = 1">Raw</button></li>
@@ -437,6 +463,10 @@ else if (_access is not null)
         $"&range={Uri.EscapeDataString(_range is "custom" or "-30d" or "-120d" or "-365d" ? "-15m" : _range)}";
 
     private EventDetail? _detail;
+    private bool _caseSearch;
+    private int? _caseNotice;
+    private bool _caseEvent;
+    private int? _caseEventNotice;
     private bool _detailLoading;
     private int _tab;
     private List<(string Time, string Level, string Dataset, string Message, bool IsThis)> _context = [];
@@ -699,6 +729,8 @@ else if (_access is not null)
     {
         _detail = null;
         _detailLoading = false;
+        _caseEvent = false;
+        _caseEventNotice = null;
     }
 
     private void LoadSaved(SavedSearch saved)

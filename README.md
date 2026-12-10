@@ -66,11 +66,13 @@ Before exposing it to the internet, put port 8080 behind a TLS reverse proxy and
 | [Collecting logs](docs/agents.md) | Agent install, inputs, file tailing, HEC, Windows, managing agents |
 | [Windows agent](docs/windows.md) | Event logs, install, Sysmon |
 | [Agent updates](docs/agent-updates.md) | Uploading versions; agents update themselves |
+| [Microsoft 365](docs/microsoft365.md) | Entra ID sign-ins, Exchange, SharePoint and OneDrive audit logs from a client's Microsoft 365, no agent |
 | [Phones and PBXs](docs/phones.md) | FreePBX/Asterisk and FusionPBX logging |
 | [Users and access](docs/users.md) | Accounts, client logins, two-factor, single sign-on (Authentik), tenant isolation |
-| [Audit log and exports](docs/audit.md) | Who signed in, searched, exported or changed what; CSV/JSON exports for examiners |
+| [Audit log and exports](docs/audit.md) | Who signed in, searched, exported or changed what; CSV/JSON exports for examiners; exporting and deleting a departing client's data |
 | [Search](docs/search.md) | The pipe language and the search page |
 | [Dashboards](docs/dashboards.md) | Panels, starter dashboards |
+| [Incident cases](docs/cases.md) | Incident records: timeline, notes, attached alerts, searches and events, Reg S-P notice dates, printable report |
 | [Alerting](docs/alerting.md) | Scheduled searches, email, AlgaPSA tickets |
 | [Health](docs/health.md) | The health page and quiet-source alerts |
 | [Storage](docs/storage.md) | Retention and the S3 cold tier |

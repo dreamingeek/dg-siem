@@ -1,0 +1,117 @@
+# Microsoft 365: the unified audit log (Entra ID sign-ins and directory changes, Exchange, SharePoint, OneDrive, Teams),
+# collected by the server from the Office 365 Management Activity API. No agent input.
+# Format: docs/integrations.md. Setup: docs/microsoft365.md
+id: microsoft365
+name: Microsoft 365
+version: 1
+category: Identity
+description: Entra ID sign-ins and failures, admin role and app consent changes, mailbox rules and forwarding, and SharePoint and OneDrive file activity from a client's Microsoft 365 audit log.
+docs: https://learn.microsoft.com/office/office-365-management-api/office-365-management-activity-api-reference
+
+setup:
+  steps:
+    - "No agent needed: the DG SIEM server collects from Microsoft's cloud, so it needs outbound HTTPS to `login.microsoftonline.com` and `manage.office.com`."
+    - "In the client's Entra ID: **App registrations → New registration** (single tenant, no redirect URI). Under **API permissions** add **Office 365 Management APIs → Application permissions → ActivityFeed.Read** and **Grant admin consent**. Under **Certificates & secrets** create a client secret and copy its value."
+    - "On **Administration → Microsoft 365**, add the organization for this tenant with its directory (tenant) ID, the application (client) ID and the secret, and **Test sign-in**."
+    - "The first records can take up to 12 hours to appear after DG SIEM starts the subscriptions. After that, activity usually arrives within an hour."
+    - "Edit the unusual-country alert's list to the countries the client's people sign in from before turning it on."
+
+receiving:
+  search: 'dataset=m365.* | stats count() as events | where events > 0'
+  within: 1d
+
+dashboards:
+  - key: sign-ins
+    name: Microsoft 365 sign-ins
+    description: Entra ID sign-ins and failures, who and from where.
+    timeRange: -7d
+    panels:
+      - { title: Sign-ins, kind: stat, search: 'dataset=m365.entra action=UserLoggedIn | stats count()' }
+      - { title: Failed sign-ins, kind: stat, search: 'dataset=m365.entra action=UserLoginFailed | stats count()' }
+      - { title: Users signed in, kind: stat, search: 'dataset=m365.entra action=UserLoggedIn | stats dc(user)' }
+      - { title: Countries, kind: stat, search: 'dataset=m365.entra action IN (UserLoggedIn, UserLoginFailed) | stats dc(country)' }
+      - { title: Sign-ins and failures, kind: timebars, w: 8, search: 'dataset=m365.entra action IN (UserLoggedIn, UserLoginFailed) | timechart count() by action' }
+      - { title: Sign-ins by country, kind: map, w: 4, h: 4, search: 'dataset=m365.entra action=UserLoggedIn | stats count() by country' }
+      - { title: Failed sign-ins by user and source, kind: table, w: 12, h: 5, search: 'dataset=m365.entra action=UserLoginFailed | stats count() as failures, latest(m365.logon_error) as reason by user, src, country | sort -failures | head 20' }
+      - { title: Sign-ins by user, kind: table, w: 12, h: 5, search: 'dataset=m365.entra action=UserLoggedIn | stats count() as signins, dc(src) as addresses, dc(country) as countries, latest(src) as last_from by user | sort -signins | head 20' }
+
+  - key: activity
+    name: Microsoft 365 activity
+    description: Directory and admin changes, mailbox rules and forwarding, file downloads and sharing.
+    timeRange: -7d
+    panels:
+      - { title: Activity by workload, kind: timebars, w: 12, search: 'dataset=m365.* | timechart count() by dataset' }
+      - { title: Directory changes, kind: table, w: 12, h: 5, search: 'dataset=m365.entra NOT action IN (UserLoggedIn, UserLoginFailed) | table @timestamp, user, action, m365.target, m365.role, outcome | head 50' }
+      - { title: Inbox rules and forwarding, kind: table, w: 12, h: 4, search: 'dataset=m365.exchange action IN (New-InboxRule, Set-InboxRule, UpdateInboxRules, Set-Mailbox) | table @timestamp, user, action, m365.forward_to, m365.parameters | head 50' }
+      - { title: Files downloaded by user, kind: table, w: 6, h: 5, search: 'dataset=m365.sharepoint action IN (FileDownloaded, FileSyncDownloadedFull) | stats count() as files, dc(src) as addresses by user | sort -files | head 15' }
+      - { title: Sharing, kind: table, w: 6, h: 5, search: 'dataset=m365.sharepoint action IN (SharingSet, SharingInvitationCreated, AnonymousLinkCreated, CompanyLinkCreated, AddedToSecureLink) | table @timestamp, user, action, file.name, m365.target | head 50' }
+
+alerts:
+  - key: repeated-failed-sign-ins
+    name: 'Microsoft 365: repeated failed sign-ins'
+    description: '10 or more failed sign-ins, or 5 or more accounts tried, from one address in 15 minutes: password guessing or spraying.'
+    search: 'dataset=m365.entra action=UserLoginFailed | stats count() as tries, dc(user) as accounts by src, country | where tries >= 10 OR accounts >= 5'
+    timeRange: 15m
+    schedule: '*/5 * * * *'
+    trigger: per-result
+    severity: high
+    suppressBy: 'source.ip'
+    suppressMinutes: 60
+  - key: sign-in-unusual-country
+    name: 'Microsoft 365: sign-in from an unusual country'
+    description: 'A successful sign-in from a country other than the ones listed in the search. Edit the list to the countries the client signs in from.'
+    search: 'dataset=m365.entra action=UserLoggedIn country=* NOT country IN (US) | table @timestamp, user, src, country, org'
+    timeRange: 1h
+    schedule: '*/15 * * * *'
+    trigger: per-result
+    severity: medium
+    suppressBy: 'user.name,source.geo.country_iso_code'
+    suppressMinutes: 720
+  - key: mailbox-forwarding
+    name: 'Microsoft 365: inbox rule or mailbox forwarding'
+    description: 'An inbox rule was created or changed, or a mailbox was set to forward mail: a common step after a mailbox is taken over.'
+    search: 'dataset=m365.exchange (action IN (New-InboxRule, Set-InboxRule, UpdateInboxRules) OR (action=Set-Mailbox m365.forward_to=*)) | table @timestamp, user, action, m365.forward_to, m365.parameters, src'
+    timeRange: 1h
+    schedule: '*/15 * * * *'
+    trigger: per-result
+    severity: high
+    suppressBy: 'user.name,event.action'
+    suppressMinutes: 60
+  - key: admin-role-added
+    name: 'Microsoft 365: admin role assigned'
+    description: 'Someone was added to an Entra ID directory role, such as Global Administrator.'
+    search: 'dataset=m365.entra action IN ("Add member to role.", "Add eligible member to role.") | table @timestamp, user, m365.target, m365.role, src'
+    timeRange: 1h
+    schedule: '*/15 * * * *'
+    trigger: per-result
+    severity: high
+    suppressMinutes: 0
+  - key: app-consent
+    name: 'Microsoft 365: app granted access'
+    description: 'A user or admin consented to an application, or an app was given permissions: check it was meant (consent phishing).'
+    search: 'dataset=m365.entra action IN ("Consent to application.", "Add delegated permission grant.", "Add app role assignment to service principal.") | table @timestamp, user, action, m365.target, src'
+    timeRange: 1h
+    schedule: '*/15 * * * *'
+    trigger: per-result
+    severity: medium
+    suppressMinutes: 0
+  - key: mass-download
+    name: 'Microsoft 365: many files downloaded'
+    description: '300 or more SharePoint or OneDrive files downloaded by one user in an hour.'
+    search: 'dataset=m365.sharepoint action IN (FileDownloaded, FileSyncDownloadedFull) | stats count() as files, dc(src) as addresses by user | where files >= 300'
+    timeRange: 1h
+    schedule: '*/15 * * * *'
+    trigger: per-result
+    severity: medium
+    suppressBy: 'user.name'
+    suppressMinutes: 240
+  - key: stopped
+    name: 'Microsoft 365: no audit records for a day'
+    description: 'Nothing collected for this tenant in 24 hours. Check its status on Administration → Microsoft 365 (an expired client secret is the usual cause).'
+    search: 'dataset=m365.* | stats count() as events | where events > 0'
+    timeRange: 24h
+    schedule: '17 * * * *'
+    condition: below
+    threshold: 1
+    severity: medium
+    suppressMinutes: 1440
