@@ -73,7 +73,7 @@ public sealed class ClientReport(
         var datasets = (await Run("* | stats count() as n by dataset | sort -n")).Select(r => ((string)r[0]!, N(r[1]))).ToList();
         var failed = (await Run($"{ClientOverview.FailedSignIns} | stats count() as n")).Select(r => N(r[0])).FirstOrDefault();
         var people = (await Run($"{ClientOverview.PeopleSignIns} | stats dc(user) as n")).Select(r => N(r[0])).FirstOrDefault();
-        var countries = (await Run($"{ClientOverview.PeopleSignIns} country=* | stats count() as n by country | sort -n"))
+        var countries = (await Run($"{ClientOverview.CountrySignIns} | stats count() as n by country | sort -n"))
             .Select(r => ((string)r[0]!, N(r[1]))).ToList();
         var blocked = (await Run($"{ClientOverview.Blocked} | stats count() as n")).Select(r => N(r[0])).FirstOrDefault();
 

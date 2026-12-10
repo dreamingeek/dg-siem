@@ -10,6 +10,7 @@ using DreaminGeek.Siem.Web.Navigation;
 using DreaminGeek.Siem.Web.Search;
 using DreaminGeek.Siem.Web.Security;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace DreaminGeek.Siem.Web.Overview;
 
@@ -46,21 +47,49 @@ public sealed class ClientOverview(
     IDbContextFactory<SiemDbContext> dbFactory,
     HealthService health,
     SearchService search,
-    TenantAccess access)
+    TenantAccess access,
+    Microsoft.Extensions.Caching.Memory.IMemoryCache cache)
 {
-    /// <summary>Sign-ins by people (not services or machine accounts): Windows interactive and remote logons, Entra ID, authentik.</summary>
+    /// <summary>The board is reused this long, so reloading the Overview doesn't rerun every search.</summary>
+    public static readonly TimeSpan CacheFor = TimeSpan.FromMinutes(2);
+
+    // These searches run over every client's events, so they filter on columns ClickHouse stores on their own
+    // (dataset, action, outcome, user) and avoid the fields map, which costs a full read of every event they touch.
+
+    /// <summary>
+    /// Sign-ins by people: Windows logons (interactive, remote and network, e.g. file shares), Entra ID and authentik.
+    /// Machine accounts (<c>…$</c>) and Windows' built-in service accounts aren't counted.
+    /// </summary>
     internal const string PeopleSignIns =
-        "event.category=authentication outcome=success NOT user=*$ NOT action IN (logged-out, logout) " +
-        "((dataset=windows.security winlog.logon.type IN (Interactive, RemoteInteractive, CachedInteractive, CachedRemoteInteractive, Unlock)) " +
-        "OR dataset IN (m365.entra, authentik.event))";
+        "outcome=success ((dataset=windows.security action=logged-in) OR (dataset IN (m365.entra, authentik.event) action IN (UserLoggedIn, login))) " +
+        "NOT user=*$ NOT user IN (SYSTEM, \"LOCAL SERVICE\", \"NETWORK SERVICE\", \"ANONYMOUS LOGON\") NOT user=DWM-* NOT user=UMFD-*";
+
+    /// <summary>
+    /// Sign-ins that carry a country: Entra ID and authentik. Windows logons come from the client's own network, so
+    /// they're left out; that also keeps the 30-day lookback off the largest dataset.
+    /// </summary>
+    internal const string CountrySignIns = "outcome=success dataset IN (m365.entra, authentik.event) action IN (UserLoggedIn, login) country=*";
 
     internal const string FailedSignIns = "event.category=authentication outcome=failure";
 
     internal const string Blocked = "action IN (blocked, block, drop, deny, denied, reject)";
 
-    public async Task<ClientBoard> BuildAsync(UserAccess? caller, IReadOnlyCollection<string> tenants, CancellationToken ct)
+    public async Task<ClientBoard> BuildAsync(UserAccess? caller, IReadOnlyCollection<string> tenants, CancellationToken ct, bool fresh = false)
     {
+        ArgumentNullException.ThrowIfNull(tenants);
         await access.RequireGlobalAdminAsync(caller, "Only global admins see the client board.", ct);
+        var key = "client-board:" + string.Join(',', tenants.Order(StringComparer.Ordinal));
+        if (!fresh && cache.TryGetValue(key, out ClientBoard? cached) && cached is not null)
+        {
+            return cached;
+        }
+        var board = await BuildFreshAsync(tenants, ct);
+        cache.Set(key, board, CacheFor);
+        return board;
+    }
+
+    private async Task<ClientBoard> BuildFreshAsync(IReadOnlyCollection<string> tenants, CancellationToken ct)
+    {
         var now = DateTimeOffset.UtcNow;
         string? error = null;
 
@@ -224,6 +253,15 @@ public sealed class ClientOverview(
             error);
     }
 
+    /// <summary><c>min(@timestamp)</c> comes back as epoch milliseconds (it's computed on numbers); a date also works.</summary>
+    internal static DateTimeOffset? FirstSeen(object? value) => value switch
+    {
+        DateTime d => new DateTimeOffset(DateTime.SpecifyKind(d, DateTimeKind.Utc)),
+        DateTimeOffset d => d,
+        double or float or long or ulong or int or decimal => DateTimeOffset.FromUnixTimeMilliseconds(Convert.ToInt64(value, System.Globalization.CultureInfo.InvariantCulture)),
+        _ => null,
+    };
+
     private sealed record DayResults(Dictionary<string, ClientDay> Days, string? Error);
 
     private async Task<DayResults> DaysAsync(IReadOnlyCollection<string> tenants, DateTimeOffset now, CancellationToken ct)
@@ -233,7 +271,7 @@ public sealed class ClientOverview(
         var failedTask = search.RunAsync($"{FailedSignIns} | stats count() as n by tenant", day, now, tenantList, ct);
         var peopleTask = search.RunAsync($"{PeopleSignIns} | stats dc(user) as n by tenant", day, now, tenantList, ct);
         var blockedTask = search.RunAsync($"{Blocked} | stats count() as n by tenant", day, now, tenantList, ct);
-        var countriesTask = search.RunAsync($"{PeopleSignIns} country=* | stats min(@timestamp) as first by tenant, country", now.AddDays(-30), now, tenantList, ct);
+        var countriesTask = search.RunAsync($"{CountrySignIns} | stats min(@timestamp) as first by tenant, country", now.AddDays(-30), now, tenantList, ct);
         var failed = await failedTask;
         var people = await peopleTask;
         var blocked = await blockedTask;
@@ -248,8 +286,7 @@ public sealed class ClientOverview(
         var newCountries = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         foreach (var row in countries.Result?.Rows ?? [])
         {
-            if (row[0] is string tenant && row[1] is string country && country.Length > 0 && row[2] is DateTime first
-                && DateTime.SpecifyKind(first, DateTimeKind.Utc) >= day.UtcDateTime)
+            if (row[0] is string tenant && row[1] is string country && country.Length > 0 && FirstSeen(row[2]) is { } first && first >= day)
             {
                 (newCountries.TryGetValue(tenant, out var list) ? list : newCountries[tenant] = []).Add(country);
             }

@@ -10,12 +10,34 @@ public sealed class ClientOverviewTests
     [InlineData(ClientOverview.FailedSignIns + " | stats count() as n by tenant")]
     [InlineData(ClientOverview.PeopleSignIns + " | stats dc(user) as n by tenant")]
     [InlineData(ClientOverview.Blocked + " | stats count() as n by tenant")]
-    [InlineData(ClientOverview.PeopleSignIns + " country=* | stats min(@timestamp) as first by tenant, country")]
+    [InlineData(ClientOverview.CountrySignIns + " | stats min(@timestamp) as first by tenant, country")]
     public void Board_searches_compile_and_stay_in_the_tenants(string query)
     {
         var now = DateTimeOffset.UtcNow;
         var compiled = new ClickHouseCompiler("dgsiem").Compile(new PipeParser().Parse(query), new QueryRequest(query, now.AddDays(-1), now, ["acme"]));
         Assert.Contains("tenant_id IN", compiled.Sql, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(ClientOverview.PeopleSignIns)]
+    [InlineData(ClientOverview.CountrySignIns)]
+    public void Board_lookbacks_stay_off_the_fields_map_where_they_can(string filter)
+    {
+        // The 30-day and monthly searches must narrow by dataset (the sort key) and plain columns; only the country may come from the map.
+        var now = DateTimeOffset.UtcNow;
+        var sql = new ClickHouseCompiler("dgsiem").Compile(new PipeParser().Parse(filter + " | stats count()"), new QueryRequest(filter, now.AddDays(-30), now, ["acme"])).Sql;
+        Assert.Contains("event_dataset", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("winlog", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("event.category", sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void First_seen_reads_epoch_milliseconds_and_dates()
+    {
+        var t = new DateTimeOffset(2026, 12, 10, 16, 3, 56, TimeSpan.Zero);
+        Assert.Equal(t, ClientOverview.FirstSeen((double)t.ToUnixTimeMilliseconds()));
+        Assert.Equal(t, ClientOverview.FirstSeen(t.UtcDateTime));
+        Assert.Null(ClientOverview.FirstSeen("x"));
     }
 
     [Fact]

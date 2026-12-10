@@ -172,7 +172,7 @@ else
                                 <td>
                                     @if (c.Day is { NewCountries.Count: > 0 } day)
                                     {
-                                        <a class="dg-status-warn" href="@Search24h($"{DreaminGeek.Siem.Web.Overview.ClientOverview.PeopleSignIns} country IN ({string.Join(", ", day.NewCountries)}) | table @timestamp, user, src, country, org, dataset", c.Slug)">@string.Join(", ", day.NewCountries)</a>
+                                        <a class="dg-status-warn" href="@Search24h($"{DreaminGeek.Siem.Web.Overview.ClientOverview.CountrySignIns} country IN ({string.Join(", ", day.NewCountries)}) | table @timestamp, user, src, country, org, dataset", c.Slug)">@string.Join(", ", day.NewCountries)</a>
                                     }
                                 </td>
                                 <td class="text-nowrap" title="@c.LastEvent?.ToString("u", CultureInfo.InvariantCulture)">@(c.LastEvent is null ? "–" : AgentHealth.Ago(c.LastEvent))</td>
