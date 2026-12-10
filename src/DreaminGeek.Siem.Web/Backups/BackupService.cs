@@ -147,24 +147,74 @@ public sealed partial class BackupService(
     {
         while (!stoppingToken.IsCancellationRequested)
         {
-            var config = await GetSettingsAsync(stoppingToken);
-            var zone = (await settings.GetGeneralAsync(stoppingToken)).Zone;
-            var next = NextRun(config, zone, DateTimeOffset.UtcNow);
-            var wait = next - DateTimeOffset.UtcNow;
-            // Re-read settings at least hourly, so a changed time takes effect.
-            await Task.Delay(wait < TimeSpan.FromHours(1) ? wait : TimeSpan.FromHours(1), stoppingToken);
-            if (DateTimeOffset.UtcNow >= next && config.Enabled)
+            // Nothing in one pass may end the loop: a failure here used to stop nightly backups until the next restart.
+            try
             {
-                try
+                var config = await GetSettingsAsync(stoppingToken);
+                var zone = (await settings.GetGeneralAsync(stoppingToken)).Zone;
+                var now = DateTimeOffset.UtcNow;
+                if (config.Enabled && MissedRun(config, zone, (await GetStateAsync(stoppingToken)).Runs, now) is { } missed)
                 {
-                    await RunAsync(manual: false, stoppingToken);
+                    LogCatchingUp(logger, missed);
+                    await RunScheduledAsync(stoppingToken);
+                    continue;
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                var next = NextRun(config, zone, now);
+                // Re-read settings at least hourly, so a changed time takes effect. Never a negative wait.
+                await Task.Delay(Clamp(next - DateTimeOffset.UtcNow), stoppingToken);
+                // Timers can wake a little before the wall clock says it's time; that still counts.
+                if (config.Enabled && DateTimeOffset.UtcNow >= next - Early)
                 {
-                    LogFailed(logger, ex.Message);
+                    await RunScheduledAsync(stoppingToken);
                 }
             }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                LogScheduleFailed(logger, ex.Message);
+                await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken);
+            }
         }
+    }
+
+    private async Task RunScheduledAsync(CancellationToken ct)
+    {
+        try
+        {
+            await RunAsync(manual: false, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogFailed(logger, ex.Message);
+        }
+    }
+
+    /// <summary>How early a timer may wake and still run the backup it was waiting for.</summary>
+    private static readonly TimeSpan Early = TimeSpan.FromSeconds(5);
+
+    /// <summary>Catch up on a missed run (the server was down, or busy) only this long after it was due.</summary>
+    internal static readonly TimeSpan CatchUpWithin = TimeSpan.FromHours(20);
+
+    internal static TimeSpan Clamp(TimeSpan wait) =>
+        wait <= TimeSpan.Zero ? TimeSpan.Zero : wait > TimeSpan.FromHours(1) ? TimeSpan.FromHours(1) : wait;
+
+    /// <summary>
+    /// The scheduled time that passed with no backup run (scheduled or manual) since, if it was within the last
+    /// <see cref="CatchUpWithin"/>; null when nothing was missed. Before the very first backup there's nothing to catch up.
+    /// </summary>
+    public static DateTimeOffset? MissedRun(BackupSettings config, TimeZoneInfo zone, IReadOnlyList<BackupRun> runs, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(runs);
+        if (runs.Count == 0)
+        {
+            return null;
+        }
+        // The latest scheduled time at or before now: the first one after this time yesterday.
+        var previous = NextRun(config, zone, now - TimeSpan.FromDays(1));
+        if (previous > now || now - previous > CatchUpWithin)
+        {
+            return null;
+        }
+        return runs[0].StartedAt < previous - Early ? previous : null;
     }
 
     /// <summary>The next time <paramref name="config"/>'s HH:mm comes round in <paramref name="zone"/>.</summary>
@@ -514,6 +564,12 @@ public sealed partial class BackupService(
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Backup failed: {Reason}")]
     private static partial void LogFailed(ILogger logger, string reason);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Backup due at {Due} didn't run; running it now")]
+    private static partial void LogCatchingUp(ILogger logger, DateTimeOffset due);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Backup schedule: {Reason}; trying again in a minute")]
+    private static partial void LogScheduleFailed(ILogger logger, string reason);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't delete an old backup: {Reason}")]
     private static partial void LogPruneFailed(ILogger logger, string reason);
