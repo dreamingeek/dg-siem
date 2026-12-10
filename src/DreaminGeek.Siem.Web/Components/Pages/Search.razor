@@ -12,6 +12,7 @@
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 @inject DreaminGeek.Siem.Web.Dashboards.DashboardService DashboardSvc
+@inject DreaminGeek.Siem.Web.Audit.AuditLog Audit
 
 <PageTitle>Search · DG SIEM</PageTitle>
 
@@ -105,6 +106,17 @@ else if (_access is not null)
         else if (!string.IsNullOrWhiteSpace(_query))
         {
             <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => _showSave = true">Save search</button>
+            @if (_result is not null && _ranFrom is not null)
+            {
+                <details class="position-relative">
+                    <summary class="btn btn-sm btn-outline-secondary">Export</summary>
+                    <div class="position-absolute dg-panel p-2 mt-1 d-flex flex-column gap-1" style="z-index: 1050; min-width: 14rem;">
+                        <a href="@ExportLink("csv")" download data-enhance-nav="false">CSV (opens in Excel)</a>
+                        <a href="@ExportLink("json")" download data-enhance-nav="false">JSON</a>
+                        <span class="text-body-secondary">Up to @SearchService.ExportMaxRows.ToString("N0", CultureInfo.InvariantCulture) rows. Recorded in the audit log.</span>
+                    </div>
+                </details>
+            }
             @if (_access?.IsGlobalAdmin == true)
             {
                 <a class="btn btn-sm btn-outline-secondary" href="@AlertLink">Create alert</a>
@@ -469,6 +481,20 @@ else if (_access is not null)
         }
     }
 
+    private DateTimeOffset? _ranFrom;
+    private DateTimeOffset? _ranTo;
+    private string _ranTenant = string.Empty;
+
+    /// <summary>The download link for the search that's showing (its exact time range, not "last 24h" at download time).</summary>
+    private string ExportLink(string format) => Nav.GetUriWithQueryParameters("api/v1/export/search", new Dictionary<string, object?>
+    {
+        ["q"] = _ranQuery,
+        ["from"] = _ranFrom?.UtcDateTime.ToString("o", CultureInfo.InvariantCulture),
+        ["to"] = _ranTo?.UtcDateTime.ToString("o", CultureInfo.InvariantCulture),
+        ["tenant"] = _ranTenant.Length > 0 ? _ranTenant : null,
+        ["format"] = format,
+    });
+
     private static string Key(string q, string range, string tenant) => $"{q}\u0001{range}\u0001{tenant}";
 
     /// <summary>Searches go through the URL so they can be bookmarked and the back button works.</summary>
@@ -520,10 +546,14 @@ else if (_access is not null)
             var from = _customFrom ?? SearchService.ParseTime(_range, now, now.AddHours(-24));
             var to = _customTo ?? now;
             var response = await Searcher.RunAsync(_query, from, to, tenants, CancellationToken.None);
+            Audit.Record(_access, DreaminGeek.Siem.Web.Audit.AuditActions.Search, tenants, _query,
+                $"{from.UtcDateTime:yyyy-MM-dd HH:mm:ss}Z to {to.UtcDateTime:yyyy-MM-dd HH:mm:ss}Z; " +
+                (response.Result is { } found ? $"{found.Rows.Count} rows" : $"error: {response.Error}"));
             if (version != _searchVersion)
             {
                 return; // a newer search started meanwhile
             }
+            (_ranFrom, _ranTo, _ranTenant) = (from, to, _tenant);
 
             _result = response.Result;
             _rows = response.Result?.Rows.Select(v => new ResultRow(v)).ToList() ?? [];
@@ -637,6 +667,11 @@ else if (_access is not null)
             var tenant = Get("tenant");
             var host = Get("host.name");
             _detail = await Searcher.GetEventAsync(id, tenant, timestamp, _access.Tenants, CancellationToken.None);
+            if (_detail is not null)
+            {
+                Audit.Record(_access, DreaminGeek.Siem.Web.Audit.AuditActions.EventView, [tenant], id.ToString(),
+                    $"{_detail.HostName} at {timestamp:yyyy-MM-dd HH:mm:ss.fff}Z");
+            }
             var (before, after) = await Searcher.SurroundingAsync(tenant, host, timestamp, 15, _access.Tenants, CancellationToken.None);
             _context = ContextRows(before, reverse: true).Concat(ContextRows(after, reverse: false))
                 .Select(c => (c.Time, c.Level, c.Dataset, c.Message, c.Id == id.ToString())).ToList();

@@ -14,6 +14,7 @@
 @inject DreaminGeek.Siem.Web.Features.FeatureState Features
 @inject SettingsStore Settings
 @inject TenantAccess Access
+@inject DreaminGeek.Siem.Web.Audit.AuditLog Audit
 
 <PageTitle>Threat intel · DG SIEM</PageTitle>
 
@@ -304,7 +305,11 @@
         }
     }
 
-    private Task SetFeedAsync(string id, bool on) => Do(() => ThreatIntel.SetFeedEnabledAsync(id, on, CancellationToken.None), o => _feedOutcome = o);
+    private Task SetFeedAsync(string id, bool on) => Do(async () =>
+    {
+        await ThreatIntel.SetFeedEnabledAsync(id, on, CancellationToken.None);
+        Audit.Record(_access, on ? "threat-intel.feed-on" : "threat-intel.feed-off", target: id);
+    }, o => _feedOutcome = o);
 
     private void UpdateNow(string id)
     {
@@ -315,19 +320,29 @@
     private Task AddFeedAsync() => Do(async () =>
     {
         await ThreatIntel.AddFeedAsync(_feedName, _feedUrl, CancellationToken.None);
+        Audit.Record(_access, "threat-intel.feed-add", target: _feedName, detail: _feedUrl);
         _feedName = _feedUrl = string.Empty;
     }, o => _feedOutcome = o, "Added. It downloads within a minute.");
 
-    private Task RemoveFeedAsync(string id) => Do(() => ThreatIntel.RemoveFeedAsync(id, CancellationToken.None), o => _feedOutcome = o, "Removed.");
+    private Task RemoveFeedAsync(string id) => Do(async () =>
+    {
+        await ThreatIntel.RemoveFeedAsync(id, CancellationToken.None);
+        Audit.Record(_access, "threat-intel.feed-remove", target: id);
+    }, o => _feedOutcome = o, "Removed.");
 
     private Task AddOwnAsync() => Do(async () =>
     {
         var added = await ThreatIntel.AddOwnAsync(_ownLines, _ownNote, _by!, CancellationToken.None);
+        Audit.Record(_access, "threat-intel.list-add", detail: $"{added} entries; {_ownNote}");
         _ownLines = _ownNote = string.Empty;
         _ownOutcome = new(true, $"Added {added}. New events are checked against {(added == 1 ? "it" : "them")} within a minute.");
     }, o => _ownOutcome = o ?? _ownOutcome);
 
-    private Task RemoveOwnAsync(string value) => Do(() => ThreatIntel.RemoveOwnAsync(value, CancellationToken.None), o => _ownOutcome = o, $"Removed {value}.");
+    private Task RemoveOwnAsync(string value) => Do(async () =>
+    {
+        await ThreatIntel.RemoveOwnAsync(value, CancellationToken.None);
+        Audit.Record(_access, "threat-intel.list-remove", target: value);
+    }, o => _ownOutcome = o, $"Removed {value}.");
 
     private void Check()
     {

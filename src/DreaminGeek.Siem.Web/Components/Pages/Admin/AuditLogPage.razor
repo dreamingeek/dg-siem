@@ -1,0 +1,189 @@
+@page "/admin/audit"
+@rendermode InteractiveServer
+@using System.Globalization
+@using DreaminGeek.Siem.Data.Entities
+@using DreaminGeek.Siem.Web.Audit
+@using DreaminGeek.Siem.Web.Security
+@inject AuditQuery Audits
+@inject TenantAccess Access
+@inject NavigationManager Nav
+
+<PageTitle>Audit log · DG SIEM</PageTitle>
+
+<div class="dg-page-head">
+    <h1>Audit log</h1>
+    <p>Who signed in, searched, viewed, exported or changed what. Entries can't be edited or deleted from DG SIEM, and each one is chained to the one before by a hash, so a change made directly in the database shows up when you check.</p>
+</div>
+
+<AdminOnly Access="_access" Loading="!_loaded">
+    <section class="dg-panel mb-3">
+        <div class="dg-body">
+            <form class="row g-2 align-items-end" @onsubmit="LoadAsync" @onsubmit:preventDefault>
+                <div class="col-sm-6 col-lg-2">
+                    <label class="form-label small" for="aurange">When</label>
+                    <select id="aurange" class="form-select form-select-sm" @bind="_range">
+                        @foreach (var (value, label) in Ranges)
+                        {
+                            <option value="@value">@label</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-sm-6 col-lg-2">
+                    <label class="form-label small" for="auaction">What</label>
+                    <select id="auaction" class="form-select form-select-sm" @bind="_action">
+                        <option value="">Everything</option>
+                        @foreach (var a in _actions)
+                        {
+                            <option value="@a">@a</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-sm-6 col-lg-2">
+                    <label class="form-label small" for="auactor">Who</label>
+                    <input id="auactor" class="form-control form-control-sm" @bind="_actor" placeholder="email or part of it" />
+                </div>
+                <div class="col-sm-6 col-lg-2">
+                    <label class="form-label small" for="autenant">Tenant</label>
+                    <select id="autenant" class="form-select form-select-sm" @bind="_tenant">
+                        <option value="">Any</option>
+                        @foreach (var t in _access?.Tenants ?? [])
+                        {
+                            <option value="@t">@t</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-sm-6 col-lg-2">
+                    <label class="form-label small" for="autext">Containing</label>
+                    <input id="autext" class="form-control form-control-sm" @bind="_text" placeholder="query, name, address…" />
+                </div>
+                <div class="col-sm-6 col-lg-2 d-flex gap-2">
+                    <button type="submit" class="btn btn-sm btn-primary">Show</button>
+                    <details class="position-relative">
+                        <summary class="btn btn-sm btn-outline-secondary">Export</summary>
+                        <div class="position-absolute dg-panel p-2 mt-1 d-flex flex-column gap-1 small" style="z-index: 1050; min-width: 14rem; right: 0;">
+                            <a href="@ExportLink("csv")" download data-enhance-nav="false">CSV (opens in Excel)</a>
+                            <a href="@ExportLink("json")" download data-enhance-nav="false">JSON</a>
+                            <span class="text-body-secondary">Everything matching these filters, with each entry's hash.</span>
+                        </div>
+                    </details>
+                </div>
+            </form>
+        </div>
+    </section>
+
+    <section class="dg-panel mb-3">
+        <header>
+            <h2>@(_entries.Count == Limit ? $"The latest {Limit:N0}" : $"{_entries.Count:N0} entries")</h2>
+            <span class="small d-flex gap-2 align-items-center">
+                @if (_check is { } c)
+                {
+                    @if (c.FirstBrokenId is null)
+                    {
+                        <span><span class="dg-dot dg-dot-ok"></span>All @c.Entries.ToString("N0", CultureInfo.InvariantCulture) entries check out</span>
+                    }
+                    else
+                    {
+                        <span class="text-danger"><span class="dg-dot dg-dot-bad"></span>Entry @c.FirstBrokenId (@c.FirstBrokenAt?.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) UTC) doesn't match: it, or the one before it, was changed or removed outside DG SIEM</span>
+                    }
+                }
+                <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@_checking" @onclick="CheckAsync">@(_checking ? "Checking…" : "Check integrity")</button>
+            </span>
+        </header>
+        <div class="table-responsive">
+            <table class="table table-sm">
+                <thead>
+                    <tr><th>When (UTC)</th><th>Who</th><th>What</th><th>Tenants</th><th>On</th><th>Details</th><th>From</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var e in _entries)
+                    {
+                        <tr>
+                            <td class="text-nowrap">@e.At.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)</td>
+                            <td class="text-nowrap">@e.Actor</td>
+                            <td class="text-nowrap"><span class="@(e.Action == AuditActions.SignInFailed || e.Action.EndsWith("-failed", StringComparison.Ordinal) ? "text-danger" : "")">@e.Action</span></td>
+                            <td>@string.Join(", ", e.Tenants)</td>
+                            <td class="dg-audit-target"><code>@e.Target</code></td>
+                            <td class="small text-body-secondary">@e.Detail</td>
+                            <td class="small text-nowrap">@e.ClientIp</td>
+                        </tr>
+                    }
+                    @if (_entries.Count == 0)
+                    {
+                        <tr><td colspan="7" class="text-body-secondary">Nothing recorded for these filters.</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+</AdminOnly>
+
+@code {
+    private const int Limit = 500;
+
+    private static readonly (string Value, string Label)[] Ranges =
+    [
+        ("-24h", "Last 24 hours"), ("-7d", "Last 7 days"), ("-30d", "Last 30 days"), ("-90d", "Last 90 days"), ("-365d", "Last year"),
+        ("-3650d", "All"),
+    ];
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private UserAccess? _access;
+    private bool _loaded;
+    private string _range = "-7d";
+    private string _action = string.Empty;
+    private string _actor = string.Empty;
+    private string _tenant = string.Empty;
+    private string _text = string.Empty;
+    private IReadOnlyList<string> _actions = [];
+    private IReadOnlyList<AuditEntry> _entries = [];
+    private AuditCheck? _check;
+    private bool _checking;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!RendererInfo.IsInteractive)
+        {
+            return;
+        }
+        _access = await Access.GetAsync((await AuthState).User, CancellationToken.None);
+        if (_access?.IsGlobalAdmin == true)
+        {
+            _actions = await Audits.ActionsAsync(_access, CancellationToken.None);
+            await LoadAsync();
+        }
+        _loaded = true;
+    }
+
+    private async Task LoadAsync()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var from = DreaminGeek.Siem.Web.Search.SearchService.ParseTime(_range, now, now.AddDays(-7));
+        _entries = await Audits.ListAsync(_access, new AuditFilter(from, now.AddMinutes(1), _actor, _action, _tenant, _text), Limit, CancellationToken.None);
+    }
+
+    private async Task CheckAsync()
+    {
+        _checking = true;
+        try
+        {
+            _check = await Audits.VerifyAsync(_access, CancellationToken.None);
+        }
+        finally
+        {
+            _checking = false;
+        }
+    }
+
+    private string ExportLink(string format) => Nav.GetUriWithQueryParameters("api/v1/export/audit", new Dictionary<string, object?>
+    {
+        ["from"] = _range,
+        ["to"] = "now",
+        ["actor"] = _actor.Length > 0 ? _actor : null,
+        ["action"] = _action.Length > 0 ? _action : null,
+        ["tenant"] = _tenant.Length > 0 ? _tenant : null,
+        ["text"] = _text.Length > 0 ? _text : null,
+        ["format"] = format,
+    });
+}

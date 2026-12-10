@@ -72,7 +72,7 @@ public static class Sso
     }
 
     private static async Task<IResult> DoneAsync(HttpContext context, UserManager<SiemUser> users, SignInManager<SiemUser> signIn,
-        SsoService sso, ILoggerFactory loggers)
+        SsoService sso, ILoggerFactory loggers, Audit.AuditLog audit)
     {
         var log = loggers.CreateLogger(typeof(Sso).FullName!);
         var external = await context.AuthenticateAsync(IdentityConstants.ExternalScheme);
@@ -115,6 +115,7 @@ public static class Sso
                 return Results.LocalRedirect("/account/security?sso=failed");
             }
             SsoLog.Linked(log, me.Email, label, who);
+            audit.Record(me.Id, null, "account.sso-link", target: who, detail: $"linked {label} account {who}");
             return Results.LocalRedirect("/account/security?sso=linked");
         }
 
@@ -125,21 +126,25 @@ public static class Sso
             // The provider vouches for the address: link on first use.
             await users.AddLoginAsync(byEmail, new UserLoginInfo(Scheme, sub, who));
             SsoLog.LinkedByEmail(log, byEmail.Email, label, who);
+            audit.Record(byEmail.Id, null, "account.sso-link", target: who, detail: $"linked {label} account {who} by its verified email");
             user = byEmail;
         }
         if (user is null)
         {
             SsoLog.NotLinked(log, label, who, sub);
+            audit.Record(null, who, Audit.AuditActions.SignInFailed, detail: $"single sign-on: {label} account {who} isn't linked to a DG SIEM account");
             return Results.LocalRedirect("/account/login?sso=unlinked");
         }
         if (await users.IsLockedOutAsync(user))
         {
             SsoLog.Refused(log, user.Email, "the account is locked");
+            audit.Record(user.Id, null, Audit.AuditActions.SignInFailed, detail: "single sign-on: locked after too many attempts");
             return Results.LocalRedirect("/account/login?sso=locked");
         }
 
         await signIn.SignInAsync(user, isPersistent: false, authenticationMethod: Scheme);
         SsoLog.SignedIn(log, user.Email, label, who);
+        audit.Record(user.Id, null, Audit.AuditActions.SignIn, detail: $"single sign-on ({label} account {who})");
         return Results.LocalRedirect(ReturnUrls.Safe(Item(external.Properties, ReturnKey)));
     }
 
@@ -147,7 +152,8 @@ public static class Sso
 }
 
 /// <summary>Loads, checks and saves the single sign-on settings, and keeps the sign-in options in step with them.</summary>
-public sealed class SsoService(SettingsStore settings, TenantAccess access, IOptionsMonitorCache<OpenIdConnectOptions> oidcCache, IHttpClientFactory http)
+public sealed class SsoService(SettingsStore settings, TenantAccess access, IOptionsMonitorCache<OpenIdConnectOptions> oidcCache, IHttpClientFactory http,
+    Audit.AuditLog audit)
 {
     public const string HttpClientName = "sso";
 
@@ -175,6 +181,7 @@ public sealed class SsoService(SettingsStore settings, TenantAccess access, IOpt
         }
         await settings.SaveSsoAsync(s, ct);
         await LoadAsync(ct);
+        audit.Record(caller, "settings.sso", detail: $"{(s.Enabled ? "on" : "off")}; {s.Authority}; client {s.ClientId}; passwords {(s.PasswordsAdminsOnly ? "admins only" : "everyone")}");
         return Current;
     }
 

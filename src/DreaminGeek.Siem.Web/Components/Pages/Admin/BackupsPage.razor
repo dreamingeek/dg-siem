@@ -8,6 +8,7 @@
 @inject BackupService Backups
 @inject SettingsStore Settings
 @inject TenantAccess Access
+@inject DreaminGeek.Siem.Web.Audit.AuditLog Audit
 
 <PageTitle>Backups · DG SIEM</PageTitle>
 
@@ -237,6 +238,7 @@
             try
             {
                 var run = await Backups.RunAsync(manual: true, CancellationToken.None);
+                Audit.Record(_access, "backup.run");
                 _outcome = run.Error is null ? new(true, $"Backed up: {run.ConfigFile}{(run.Events is null ? "" : $" and {run.Events.Name}")}.") : new(false, run.Error);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -263,6 +265,7 @@
         try
         {
             await Backups.SaveSettingsAsync(Build(), CancellationToken.None);
+            Audit.Record(_access, "settings.backups");
             var next = BackupService.NextRun(Build(), _zoneInfo, DateTimeOffset.UtcNow);
             _saveOutcome = new(true, _settings.Enabled ? $"Saved. Next backup {Local(next)}." : "Saved. Nightly backups are off.");
             _problems = await Backups.CheckAsync(Build(), CancellationToken.None);

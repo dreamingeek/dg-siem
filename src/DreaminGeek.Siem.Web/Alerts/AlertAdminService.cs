@@ -52,7 +52,8 @@ public sealed class AlertAdminService(
     SettingsStore settings,
     IEmailSender email,
     AlgaPsaClient psa,
-    TenantAccess access)
+    TenantAccess access,
+    Audit.AuditLog audit)
 {
     public static readonly (string Cron, string Label)[] SchedulePresets =
     [
@@ -141,6 +142,8 @@ public sealed class AlertAdminService(
         }
         rule.UpdatedAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync(ct);
+        audit.Record(caller, form.Id is null ? "alert.create" : "alert.update",
+            rule.TenantId is { } t ? [await db.Tenants.Where(x => x.Id == t).Select(x => x.Slug).SingleAsync(ct)] : null, rule.Name, rule.Query);
         return rule.Id;
     }
 
@@ -156,13 +159,16 @@ public sealed class AlertAdminService(
             rule.LastRunAt = DateTimeOffset.UtcNow;
         }
         await db.SaveChangesAsync(ct);
+        audit.Record(caller, enabled ? "alert.enable" : "alert.disable", target: rule.Name);
     }
 
     public async Task DeleteRuleAsync(UserAccess caller, Guid id, CancellationToken ct)
     {
         await access.RequireGlobalAdminAsync(caller, "Only global admins can manage alerts.", ct);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var name = await db.AlertRules.Where(r => r.Id == id).Select(r => r.Name).SingleOrDefaultAsync(ct);
         await db.AlertRules.Where(r => r.Id == id).ExecuteDeleteAsync(ct);
+        audit.Record(caller, "alert.delete", target: name);
     }
 
     /// <summary>Runs a saved rule now and sends what fires (suppression still applies).</summary>
@@ -293,6 +299,25 @@ public sealed class AlertAdminService(
         return firings.Select(View).ToList();
     }
 
+    /// <summary>Every firing in a time range (oldest first), for an export. Optionally one alert or one tenant.</summary>
+    public async Task<IReadOnlyList<AlertFiringView>> HistoryForExportAsync(UserAccess caller, DateTimeOffset from, DateTimeOffset to,
+        Guid? ruleId, string? tenant, CancellationToken ct)
+    {
+        await access.RequireGlobalAdminAsync(caller, "Only global admins can export alert history.", ct);
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var query = db.AlertFirings.AsNoTracking().Include(f => f.AlertRule).Where(f => f.FiredAt >= from && f.FiredAt < to);
+        if (ruleId is { } rid)
+        {
+            query = query.Where(f => f.AlertRuleId == rid);
+        }
+        if (!string.IsNullOrEmpty(tenant))
+        {
+            query = query.Where(f => f.TenantSlug == tenant);
+        }
+        var firings = await query.OrderBy(f => f.FiredAt).Take(100_000).ToListAsync(ct);
+        return firings.Select(View).ToList();
+    }
+
     private static AlertFiringView View(AlertFiring f)
     {
         IReadOnlyList<AlertActionResult> actions = [];
@@ -340,6 +365,7 @@ public sealed class AlertAdminService(
             throw new AdminException($"Unknown time zone \"{general.TimeZone}\".");
         }
         await settings.SaveGeneralAsync(general, ct);
+        audit.Record(caller, "settings.general", detail: $"public URL {general.PublicUrl}; time zone {general.TimeZone}; require two-factor {(general.RequireTwoFactor ? "on" : "off")}");
     }
 
     /// <param name="smtp">A null password keeps the saved one.</param>
@@ -359,6 +385,7 @@ public sealed class AlertAdminService(
             }
         }
         await settings.SaveSmtpAsync(smtp, ct);
+        audit.Record(caller, "settings.email", detail: $"{smtp.Host}:{smtp.Port}; from {smtp.FromAddress}");
     }
 
     public async Task SendTestEmailAsync(UserAccess caller, string to, CancellationToken ct)
@@ -391,6 +418,7 @@ public sealed class AlertAdminService(
             throw new AdminException("The AlgaPSA address must start with https://.");
         }
         await settings.SavePsaAsync(psaSettings, ct);
+        audit.Record(caller, "settings.psa", detail: psaSettings.BaseUrl);
     }
 
     /// <summary>Boards, clients and priorities from AlgaPSA (also proves the URL and key work).</summary>
@@ -434,6 +462,7 @@ public sealed class AlertAdminService(
             }
         }
         await db.SaveChangesAsync(ct);
+        audit.Record(caller, "settings.psa-clients");
     }
 
 }

@@ -6,6 +6,7 @@
 @attribute [AllowAnonymous]
 @layout DreaminGeek.Siem.Web.Components.Layout.EmptyLayout
 @inject SignInManager<SiemUser> SignIn
+@inject DreaminGeek.Siem.Web.Audit.AuditLog Audit
 @inject NavigationManager Nav
 
 <PageTitle>Two-factor code · DG SIEM</PageTitle>
@@ -55,7 +56,11 @@
             _error = "Enter the code from your authenticator app.";
             return;
         }
+        var who = await SignIn.GetTwoFactorAuthenticationUserAsync();
         var result = await SignIn.TwoFactorAuthenticatorSignInAsync(code, isPersistent: false, rememberClient: Input.RememberBrowser);
+        Audit.Record(who?.Id, who is null ? "unknown" : null,
+            result.Succeeded ? DreaminGeek.Siem.Web.Audit.AuditActions.SignIn : DreaminGeek.Siem.Web.Audit.AuditActions.SignInFailed,
+            detail: result.Succeeded ? "password + authenticator code" : result.IsLockedOut ? "locked after too many attempts" : "wrong authenticator code");
         if (result.Succeeded)
         {
             Nav.NavigateTo(ReturnUrls.Safe(ReturnUrl), forceLoad: true);

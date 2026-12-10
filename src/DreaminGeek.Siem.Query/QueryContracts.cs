@@ -9,7 +9,14 @@ namespace DreaminGeek.Siem.Query;
 /// user input. The compiler scopes every query to these; ClickHouse row policies are the second
 /// line of defense.
 /// </param>
-public sealed record QueryRequest(string Query, DateTimeOffset From, DateTimeOffset To, IReadOnlyList<string> TenantIds);
+public sealed record QueryRequest(string Query, DateTimeOffset From, DateTimeOffset To, IReadOnlyList<string> TenantIds)
+{
+    /// <summary>
+    /// For exports: the row cap instead of <see cref="CompilerOptions.MaxRows"/>, and also the default for an events
+    /// search without <c>head</c> (instead of <see cref="CompilerOptions.DefaultEventLimit"/>).
+    /// </summary>
+    public int? RowCap { get; init; }
+}
 
 public enum ResultShape
 {

@@ -11,6 +11,7 @@
 @inject RetentionPolicy Policy
 @inject ClickHouseStorage Storage
 @inject TenantAccess Access
+@inject DreaminGeek.Siem.Web.Audit.AuditLog Audit
 
 <PageTitle>Storage · DG SIEM</PageTitle>
 
@@ -357,6 +358,7 @@
             var first = _cold?.Mode != ColdStorageMode.ManagedHere;
             var endpoint = _cold is { Mode: ColdStorageMode.ManagedHere, DiskLoaded: true } ? _cold.Endpoint! : _endpoint;
             await Cold.SaveAsync(endpoint, _accessKeyId, _secret.Length == 0 ? null : _secret, CancellationToken.None);
+            Audit.Record(_access, "settings.cold-storage", detail: endpoint?.ToString());
             var warning = await Retention.ReapplyTieringAsync(CancellationToken.None);
             _secret = string.Empty;
             _editBucket = false;
@@ -402,6 +404,7 @@
         try
         {
             var warning = await Retention.SaveAsync(Build(), CancellationToken.None);
+            Audit.Record(_access, "settings.retention", detail: System.Text.Json.JsonSerializer.Serialize(Build()));
             Load(Retention.Current);
             _outcome = warning is null ? new(true, "Saved. New events follow these rules now.") : new(false, warning);
             await RefreshAsync();
@@ -431,6 +434,7 @@
         try
         {
             await Retention.ApplyToStoredAsync(CancellationToken.None);
+            Audit.Record(_access, "retention.apply-to-stored");
             _outcome = new(true, "Re-stamping stored events in the background. Expired events are removed as ClickHouse merges, usually within a few hours.");
             await RefreshAsync();
         }

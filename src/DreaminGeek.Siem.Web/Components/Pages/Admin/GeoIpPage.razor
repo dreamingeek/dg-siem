@@ -11,6 +11,7 @@
 @inject GeoIpEnricher Enricher
 @inject SettingsStore Settings
 @inject TenantAccess Access
+@inject DreaminGeek.Siem.Web.Audit.AuditLog Audit
 
 <PageTitle>GeoIP · DG SIEM</PageTitle>
 
@@ -171,6 +172,7 @@
             return;
         }
         await Settings.SaveGeoIpAsync(new GeoIpSettings(_provider, _accountId, _licenseKey.Length > 0 ? _licenseKey : null, _enrichDestination), CancellationToken.None);
+        Audit.Record(_access, "settings.geoip", detail: $"{_provider}");
         _hasKey = _hasKey || _licenseKey.Length > 0;
         _licenseKey = string.Empty;
         await UpdateNowAsync();
@@ -188,6 +190,7 @@
         try
         {
             await Updater.RefreshAsync(force: true, CancellationToken.None);
+            Audit.Record(_access, "geoip.refresh");
             var status = Updater.Status;
             _outcome = status.LastError is { } error ? new(false, error)
                 : status.Provider == GeoIpProvider.Off ? new(true, "GeoIP is off.")

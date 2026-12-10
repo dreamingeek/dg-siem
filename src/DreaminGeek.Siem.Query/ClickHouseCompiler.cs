@@ -142,8 +142,9 @@ public sealed class ClickHouseCompiler(string database, CompilerOptions? options
                     final.OrderBy.AddRange(final.GroupBy.Select(g => $"{g} ASC")); // by-fields, in order
                 }
             }
-            var limit = final.Limit ?? (final.EventMode && !final.Aggregated ? options.DefaultEventLimit : options.MaxRows);
-            final.Limit = Math.Min(limit, options.MaxRows);
+            var cap = request.RowCap ?? options.MaxRows;
+            var limit = final.Limit ?? (final.EventMode && !final.Aggregated && request.RowCap is null ? options.DefaultEventLimit : cap);
+            final.Limit = Math.Min(limit, cap);
 
             var (sql, columns) = Render(final);
             return new CompiledQuery(sql, _params, final.Shape, columns, final.Limit.Value, _paramTypes) { TenantIds = request.TenantIds };

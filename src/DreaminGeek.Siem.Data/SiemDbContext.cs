@@ -21,6 +21,7 @@ public sealed class SiemDbContext(DbContextOptions<SiemDbContext> options)
     public DbSet<DropRuleEntity> DropRules => Set<DropRuleEntity>();
     public DbSet<InstalledPack> InstalledPacks => Set<InstalledPack>();
     public DbSet<TenantPack> TenantPacks => Set<TenantPack>();
+    public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -82,6 +83,19 @@ public sealed class SiemDbContext(DbContextOptions<SiemDbContext> options)
         {
             e.HasKey(p => p.PackId);
             e.Property(p => p.PackId).HasMaxLength(64);
+        });
+        builder.Entity<AuditEntry>(e =>
+        {
+            e.HasIndex(a => a.At);
+            e.HasIndex(a => new { a.UserId, a.At });
+            e.HasIndex(a => new { a.Action, a.At });
+            e.HasIndex(a => a.Tenants).HasMethod("gin");
+            e.Property(a => a.Actor).HasMaxLength(256);
+            e.Property(a => a.Action).HasMaxLength(64);
+            e.Property(a => a.Target).HasMaxLength(2000);
+            e.Property(a => a.Detail).HasMaxLength(4000);
+            e.Property(a => a.ClientIp).HasMaxLength(128);
+            e.Property(a => a.Hash).HasMaxLength(64);
         });
         builder.Entity<TenantPack>(e =>
         {

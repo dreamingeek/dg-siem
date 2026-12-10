@@ -9,6 +9,7 @@
 @inject SignInManager<SiemUser> SignIn
 @inject UserManager<SiemUser> Users
 @inject SsoService Sso
+@inject DreaminGeek.Siem.Web.Audit.AuditLog Audit
 @inject NavigationManager Nav
 
 <PageTitle>Sign in · DG SIEM</PageTitle>
@@ -72,11 +73,13 @@
             var check = user is null ? Microsoft.AspNetCore.Identity.SignInResult.Failed : await SignIn.CheckPasswordSignInAsync(user, Input.Password, lockoutOnFailure: true);
             if (!check.Succeeded)
             {
+                Failed(check.IsLockedOut ? "locked after too many attempts" : "wrong email or password");
                 _error = check.IsLockedOut ? "Too many attempts. Try again in 15 minutes." : "Invalid email or password.";
                 return;
             }
             if (!user!.IsGlobalAdmin)
             {
+                Failed("password sign-in is for global admins only");
                 _error = $"Use Sign in with {Sso.Current.ButtonLabel}. Passwords are only for global admins here.";
                 return;
             }
@@ -84,6 +87,7 @@
         var result = await SignIn.PasswordSignInAsync(Input!.Email.Trim(), Input.Password, isPersistent: false, lockoutOnFailure: true);
         if (result.Succeeded)
         {
+            Audit.Record((await Users.FindByEmailAsync(Input.Email.Trim()))?.Id, null, DreaminGeek.Siem.Web.Audit.AuditActions.SignIn, detail: "password");
             Nav.NavigateTo(ReturnUrls.Safe(ReturnUrl), forceLoad: true);
             return;
         }
@@ -93,8 +97,12 @@
             Nav.NavigateTo($"/account/login-2fa{ReturnUrls.Query(ReturnUrl)}", forceLoad: true);
             return;
         }
+        Failed(result.IsLockedOut ? "locked after too many attempts" : "wrong email or password");
         _error = result.IsLockedOut ? "Too many attempts. Try again in 15 minutes." : "Invalid email or password.";
     }
+
+    private void Failed(string why) =>
+        Audit.Record(null, Input!.Email.Trim(), DreaminGeek.Siem.Web.Audit.AuditActions.SignInFailed, detail: why);
 
     private sealed class LoginInput
     {

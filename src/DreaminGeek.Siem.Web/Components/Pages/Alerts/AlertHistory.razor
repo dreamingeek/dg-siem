@@ -26,6 +26,16 @@
             <span>the last @Limit alerts sent. Repeats inside a quiet period are counted on the alert they repeat.</span>
         }
     </p>
+    @if (_access?.IsGlobalAdmin == true)
+    {
+        <p class="small">
+            Export@(Rule is null ? "" : " this alert's history"):
+            <a href="@ExportLink(-30, "csv")" download data-enhance-nav="false">last 30 days</a> ·
+            <a href="@ExportLink(-90, "csv")" download data-enhance-nav="false">90 days</a> ·
+            <a href="@ExportLink(-180, "csv")" download data-enhance-nav="false">180 days</a> (CSV;
+            <a href="@ExportLink(-180, "json")" download data-enhance-nav="false">JSON</a>). History is kept for 180 days.
+        </p>
+    }
 </div>
 
 <AdminOnly Access="_access">
@@ -138,6 +148,9 @@
         }
         _loaded = true;
     }
+
+    private string ExportLink(int days, string format) =>
+        $"api/v1/export/alerts?from={days}d&to=now&format={format}{(Rule is { } r ? "&rule=" + r : "")}";
 
     private void Toggle(Guid id)
     {

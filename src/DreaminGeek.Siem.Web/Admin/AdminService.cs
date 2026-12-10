@@ -28,7 +28,8 @@ public sealed class AdminService(
     IDbContextFactory<SiemDbContext> dbFactory,
     IServiceScopeFactory scopes,
     CertificateAuthority ca,
-    TenantAccess access)
+    TenantAccess access,
+    Audit.AuditLog audit)
 {
     private static readonly JsonSerializerOptions PrettyJson = new(AgentJsonContext.Default.Options) { WriteIndented = true };
 
@@ -63,6 +64,7 @@ public sealed class AdminService(
         }
         db.Tenants.Add(new Tenant { Id = Guid.NewGuid(), Slug = slug, Name = name });
         await db.SaveChangesAsync(ct);
+        audit.Record(caller, "tenant.create", [slug], name);
     }
 
     // ------------------------------------------------------------------ agents
@@ -94,6 +96,7 @@ public sealed class AdminService(
             ExpiresAt = DateTimeOffset.UtcNow.AddHours(hours),
         });
         await db.SaveChangesAsync(ct);
+        audit.Record(caller, "agent.enrollment-token", [tenant.Slug], agentName ?? "(any name)", $"valid {hours} h");
         return token;
     }
 
@@ -116,6 +119,8 @@ public sealed class AdminService(
         RequireAgentSupports(config, agent.Version);
         agent.ConfigJson = JsonSerializer.Serialize(config, AgentJsonContext.Default.AgentConfig);
         await db.SaveChangesAsync(ct);
+        audit.Record(caller, "agent.inputs", [await TenantSlugAsync(db, agent.TenantId, ct)], agent.Name,
+            string.Join(", ", config.Inputs.Select(i => $"{i.Type}{(i.Port > 0 ? ":" + i.Port.ToString(System.Globalization.CultureInfo.InvariantCulture) : "")}")));
     }
 
     /// <summary>File inputs: absolute paths, wildcards only in the file name, a sane app name.</summary>
@@ -386,14 +391,23 @@ public sealed class AdminService(
         var agent = await db.Agents.SingleOrDefaultAsync(a => a.Id == agentId, ct) ?? throw new AdminException("That agent no longer exists.");
         agent.RevokedAt = revoked ? DateTimeOffset.UtcNow : null;
         await db.SaveChangesAsync(ct);
+        audit.Record(caller, revoked ? "agent.revoke" : "agent.unrevoke", [await TenantSlugAsync(db, agent.TenantId, ct)], agent.Name);
     }
 
     public async Task DeleteAgentAsync(UserAccess? caller, Guid agentId, CancellationToken ct)
     {
         await access.RequireGlobalAdminAsync(caller, "Only global admins can do this.", ct);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var agent = await db.Agents.AsNoTracking().Where(a => a.Id == agentId).Select(a => new { a.Name, a.Tenant.Slug }).SingleOrDefaultAsync(ct);
         await db.Agents.Where(a => a.Id == agentId).ExecuteDeleteAsync(ct);
+        if (agent is not null)
+        {
+            audit.Record(caller, "agent.delete", [agent.Slug], agent.Name);
+        }
     }
+
+    private static async Task<string> TenantSlugAsync(SiemDbContext db, Guid tenantId, CancellationToken ct) =>
+        await db.Tenants.Where(t => t.Id == tenantId).Select(t => t.Slug).SingleOrDefaultAsync(ct) ?? string.Empty;
 
     // ------------------------------------------------------------------ users
 
@@ -428,6 +442,7 @@ public sealed class AdminService(
         };
         var password = Passwords.Generate();
         Check(await users.CreateAsync(user, password));
+        audit.Record(caller, "user.create", target: email, detail: globalAdmin ? "global admin" : null);
         return password;
     }
 
@@ -444,6 +459,7 @@ public sealed class AdminService(
         await users.SetLockoutEndDateAsync(user, null);
         await users.ResetAccessFailedCountAsync(user);
         await users.UpdateSecurityStampAsync(user);
+        audit.Record(caller, "user.reset-password", target: user.Email);
         return password;
     }
 
@@ -458,6 +474,7 @@ public sealed class AdminService(
         var users = scope.ServiceProvider.GetRequiredService<UserManager<SiemUser>>();
         var user = await users.FindByIdAsync(userId.ToString()) ?? throw new AdminException("That user no longer exists.");
         await ResetTwoFactorAsync(users, user);
+        audit.Record(caller, "user.reset-2fa", target: user.Email);
     }
 
     internal static async Task ResetTwoFactorAsync(UserManager<SiemUser> users, SiemUser user)
@@ -478,6 +495,7 @@ public sealed class AdminService(
         var users = scope.ServiceProvider.GetRequiredService<UserManager<SiemUser>>();
         var user = await users.FindByIdAsync(userId.ToString()) ?? throw new AdminException("That user no longer exists.");
         await UnlinkSsoAsync(users, user);
+        audit.Record(caller, "user.sso-unlink", target: user.Email);
     }
 
     internal static async Task UnlinkSsoAsync(UserManager<SiemUser> users, SiemUser user)
@@ -498,6 +516,7 @@ public sealed class AdminService(
         await users.SetLockoutEndDateAsync(user, null);
         await users.ResetAccessFailedCountAsync(user);
         access.Forget(userId);
+        audit.Record(caller, "user.unlock", target: user.Email);
     }
 
     public async Task SetGlobalAdminAsync(UserAccess caller, Guid userId, bool admin, CancellationToken ct)
@@ -511,6 +530,7 @@ public sealed class AdminService(
         var user = await db.Users.SingleOrDefaultAsync(u => u.Id == userId, ct) ?? throw new AdminException("That user no longer exists.");
         user.IsGlobalAdmin = admin;
         await db.SaveChangesAsync(ct);
+        audit.Record(caller, admin ? "user.make-admin" : "user.remove-admin", target: user.Email);
         if (!admin)
         {
             await SignOutEverywhereAsync(userId);
@@ -523,10 +543,8 @@ public sealed class AdminService(
         await access.RequireGlobalAdminAsync(caller, "Only global admins can do this.", ct);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var tenant = await db.Tenants.SingleOrDefaultAsync(t => t.Slug == tenantSlug, ct) ?? throw new AdminException($"No tenant '{tenantSlug}'.");
-        if (!await db.Users.AnyAsync(u => u.Id == userId, ct))
-        {
-            throw new AdminException("That user no longer exists.");
-        }
+        var email = await db.Users.Where(u => u.Id == userId).Select(u => u.Email).SingleOrDefaultAsync(ct)
+            ?? throw new AdminException("That user no longer exists.");
         var membership = await db.TenantMemberships.SingleOrDefaultAsync(m => m.UserId == userId && m.TenantId == tenant.Id, ct);
         if (membership is null)
         {
@@ -537,6 +555,7 @@ public sealed class AdminService(
             membership.Role = role;
         }
         await db.SaveChangesAsync(ct);
+        audit.Record(caller, "user.grant", [tenant.Slug], email, role.ToString());
         if (membership is not null)
         {
             await SignOutEverywhereAsync(userId); // a changed role can be a demotion
@@ -549,6 +568,7 @@ public sealed class AdminService(
         await access.RequireGlobalAdminAsync(caller, "Only global admins can do this.", ct);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         await db.TenantMemberships.Where(m => m.UserId == userId && m.Tenant.Slug == tenantSlug).ExecuteDeleteAsync(ct);
+        audit.Record(caller, "user.revoke", [tenantSlug], await db.Users.Where(u => u.Id == userId).Select(u => u.Email).SingleOrDefaultAsync(ct));
         await SignOutEverywhereAsync(userId);
         access.Forget(userId);
     }
@@ -565,6 +585,7 @@ public sealed class AdminService(
         var user = await users.FindByIdAsync(userId.ToString()) ?? throw new AdminException("That user no longer exists.");
         Check(await users.DeleteAsync(user));
         access.Forget(userId);
+        audit.Record(caller, "user.delete", target: user.Email);
     }
 
     // ------------------------------------------------------------------ drop rules
@@ -635,6 +656,8 @@ public sealed class AdminService(
             Value = match == "any" ? null : value ?? string.Empty,
         });
         await db.SaveChangesAsync(ct);
+        audit.Record(caller, "drop-rule.create", string.IsNullOrWhiteSpace(tenantSlug) ? null : [tenantSlug.Trim().ToLowerInvariant()], name,
+            $"dataset={dataset ?? "*"} {field} {match} {value}".TrimEnd());
     }
 
     public async Task SetDropRuleEnabledAsync(UserAccess? caller, Guid id, bool enabled, CancellationToken ct)
@@ -642,13 +665,16 @@ public sealed class AdminService(
         await access.RequireGlobalAdminAsync(caller, "Only global admins can do this.", ct);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         await db.DropRules.Where(r => r.Id == id).ExecuteUpdateAsync(s => s.SetProperty(r => r.Enabled, enabled), ct);
+        audit.Record(caller, enabled ? "drop-rule.enable" : "drop-rule.disable", target: await db.DropRules.Where(r => r.Id == id).Select(r => r.Name).SingleOrDefaultAsync(ct));
     }
 
     public async Task DeleteDropRuleAsync(UserAccess? caller, Guid id, CancellationToken ct)
     {
         await access.RequireGlobalAdminAsync(caller, "Only global admins can do this.", ct);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var name = await db.DropRules.Where(r => r.Id == id).Select(r => r.Name).SingleOrDefaultAsync(ct);
         await db.DropRules.Where(r => r.Id == id).ExecuteDeleteAsync(ct);
+        audit.Record(caller, "drop-rule.delete", target: name);
     }
 
     // ------------------------------------------------------------------ helpers
