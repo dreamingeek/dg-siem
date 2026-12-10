@@ -223,6 +223,8 @@ if (!isAdminCommand)
     builder.Services.AddSingleton<DreaminGeek.Siem.Web.Microsoft365.Microsoft365Service>();
     builder.Services.AddSingleton<DreaminGeek.Siem.Web.Cases.CaseService>();
     builder.Services.AddSingleton<DreaminGeek.Siem.Web.Navigation.NavCounts>();
+    builder.Services.AddSingleton<DreaminGeek.Siem.Web.Overview.ClientOverview>();
+    builder.Services.AddSingleton<DreaminGeek.Siem.Web.Overview.ClientReport>();
 
     builder.Services.AddRazorComponents()
         .AddInteractiveServerComponents();
@@ -348,6 +350,28 @@ app.MapGet("/admin/tenant-exports/{file}", async (string file, HttpContext conte
     }
     var path = await offboarding.ExportPathAsync(caller, file, context.RequestAborted);
     return path is null ? Results.NotFound() : Results.File(path, "application/zip", file, enableRangeProcessing: true);
+}).RequireAuthorization();
+// A client's monthly summary as a printable report (Overview > a client > Monthly report; UI port, global admins only).
+app.MapGet("/reports/clients/{slug}/{month:regex(^\\d{{4}}-\\d{{2}}$)}", async (string slug, string month, HttpContext context,
+    DreaminGeek.Siem.Web.Security.TenantAccess access, DreaminGeek.Siem.Web.Overview.ClientReport reports) =>
+{
+    var caller = await access.GetAsync(context.User, context.RequestAborted);
+    if (caller?.IsGlobalAdmin != true)
+    {
+        return Results.Forbid();
+    }
+    if (!DateOnly.TryParseExact(month + "-01", "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var first))
+    {
+        return Results.NotFound();
+    }
+    var report = await reports.BuildAsync(caller, slug, first, context.RequestAborted);
+    if (report is null)
+    {
+        return Results.NotFound();
+    }
+    context.Response.Headers.CacheControl = "no-store";
+    context.Response.Headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'";
+    return Results.Content(DreaminGeek.Siem.Web.Overview.ClientReport.Html(report, DateTimeOffset.UtcNow), "text/html; charset=utf-8");
 }).RequireAuthorization();
 // An incident case as a printable report (Cases > a case > Report; UI port, global admins only).
 app.MapGet("/cases/{number:int}/report", async (int number, HttpContext context, DreaminGeek.Siem.Web.Security.TenantAccess access,
