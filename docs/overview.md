@@ -24,9 +24,9 @@ When there's nothing to list, it says so in one line.
 | Agents | Agents online, of those enrolled |
 | Microsoft 365 | ok, error, or how soon the client secret expires; – without a connection |
 | Failed sign-ins | Failed sign-ins of any kind: Windows, Microsoft 365, authentik, phones |
-| Signed in | People who signed in: Windows interactive and remote logons, Microsoft 365 and authentik. Services and machine accounts aren't counted. |
+| Signed in | People who signed in: Windows logons (including network logons such as file shares), Microsoft 365 and authentik. Machine accounts and Windows' built-in service accounts aren't counted. |
 | Blocked | Connections a firewall blocked or dropped |
-| New sign-in countries | Countries people signed in from today that weren't seen in the 30 days before |
+| New sign-in countries | Countries people signed in to Microsoft 365 or authentik from today that weren't seen in the 30 days before |
 | Report | Last month's summary (below) |
 
 **Coverage gaps** lists what each client is probably missing:
