@@ -305,3 +305,37 @@ public sealed class AuditEntry
     /// <summary>SHA-256 (hex) of the previous entry's hash and this entry's fields.</summary>
     public required string Hash { get; set; }
 }
+
+/// <summary>
+/// A tenant's Microsoft 365 organization, read through the Office 365 Management Activity API with an Entra ID app
+/// registration. The server polls it for audit records (Entra ID sign-ins and directory changes, Exchange, SharePoint
+/// and OneDrive, Teams and the rest) and ingests them as the tenant's events.
+/// </summary>
+public sealed class Microsoft365Connection
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public Tenant Tenant { get; set; } = null!;
+    /// <summary>The Microsoft 365 organization's directory (tenant) ID, a GUID.</summary>
+    public required string DirectoryId { get; set; }
+    /// <summary>A name for the organization, e.g. its primary domain.</summary>
+    public string? Name { get; set; }
+    /// <summary><c>Commercial</c>, <c>Gcc</c>, <c>GccHigh</c> or <c>DoD</c>: which Microsoft cloud it's in.</summary>
+    public string Cloud { get; set; } = "Commercial";
+    /// <summary>The app registration's application (client) ID.</summary>
+    public required string ClientId { get; set; }
+    /// <summary>The app's client secret, encrypted with ASP.NET data protection.</summary>
+    public required string ClientSecret { get; set; }
+    /// <summary>When the client secret expires, as entered: a reminder shows before it does.</summary>
+    public DateOnly? SecretExpires { get; set; }
+    /// <summary>Management Activity API content types to collect, e.g. <c>Audit.AzureActiveDirectory</c>.</summary>
+    public List<string> ContentTypes { get; set; } = [];
+    public bool Enabled { get; set; } = true;
+    /// <summary>Per content type, the time up to which available content has been collected (JSON object).</summary>
+    public string? Cursors { get; set; }
+    public DateTimeOffset? LastPollAt { get; set; }
+    public DateTimeOffset? LastSuccessAt { get; set; }
+    public string? LastError { get; set; }
+    public long EventsCollected { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}

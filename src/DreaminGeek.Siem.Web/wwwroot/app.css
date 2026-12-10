@@ -312,6 +312,8 @@ pre.dg-raw { background: var(--dg-ink); border: 1px solid var(--dg-rule); border
 .dg-status { margin-left: 0.5rem; }
 .dg-status-ok { color: var(--dg-ok); }
 .dg-status-bad { color: var(--dg-sev-error); }
+.dg-status-warn { color: var(--dg-sev-warning); }
+.dg-mono { font-family: var(--dg-mono); font-size: .85em; }
 .dg-subhead { font-size: 0.8125rem; font-weight: 600; color: var(--dg-text); margin-bottom: 0.25rem; }
 .dg-preview { padding: 0.5rem 0; border-bottom: 1px solid var(--dg-rule); }
 .dg-preview:last-child { border-bottom: 0; }

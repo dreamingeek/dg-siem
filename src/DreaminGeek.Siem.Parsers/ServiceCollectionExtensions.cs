@@ -8,6 +8,7 @@ public static class ServiceCollectionExtensions
     /// <summary>Registers the built-in parsers (vendor parsers first; generic syslog last).</summary>
     public static IServiceCollection AddDgSiemParsers(this IServiceCollection services)
     {
+        services.AddSingleton<IEventParser, Microsoft365Parser>();
         services.AddSingleton<IEventParser, WindowsEventParser>();
         services.AddSingleton<IEventParser, AsteriskParser>();
         services.AddSingleton<IEventParser, FreeSwitchParser>();

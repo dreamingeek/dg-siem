@@ -1,0 +1,381 @@
+@page "/admin/microsoft365"
+@rendermode InteractiveServer
+@using System.Globalization
+@using DreaminGeek.Siem.Web.Admin
+@using DreaminGeek.Siem.Web.Agents
+@using DreaminGeek.Siem.Web.Microsoft365
+@using DreaminGeek.Siem.Web.Security
+@inject Microsoft365Service Service
+@inject AdminService Admin
+@inject TenantAccess Access
+
+<PageTitle>Microsoft 365 · DG SIEM</PageTitle>
+
+<div class="dg-page-head">
+    <h1 class="text-nowrap">Microsoft 365</h1>
+    <p>Collects a client's Microsoft 365 audit log from Microsoft's cloud every few minutes: Entra ID sign-ins and directory changes, Exchange, SharePoint, OneDrive, Teams and more. No agent needed.</p>
+</div>
+
+<AdminOnly Access="_access">
+    @if (_error is not null)
+    {
+        <div class="alert alert-danger small" role="alert">@_error</div>
+    }
+
+    <section class="dg-panel mb-3">
+        <header><h2>Connected organizations</h2></header>
+        @if (_rows.Count == 0)
+        {
+            <div class="dg-body">
+                <p class="small mb-0">None yet. Register an app in the client's Entra ID (steps below the form), then add the organization here.</p>
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table mb-0">
+                    <thead><tr><th>Tenant</th><th>Organization</th><th>Collecting</th><th>Status</th><th class="num">Events</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var r in _rows)
+                        {
+                            <tr>
+                                <td>@r.TenantSlug</td>
+                                <td>
+                                    @(r.Name ?? r.DirectoryId)
+                                    @if (r.Name is not null)
+                                    {
+                                        <div class="small text-body-secondary dg-mono">@r.DirectoryId</div>
+                                    }
+                                </td>
+                                <td class="small">@string.Join(", ", r.ContentTypes.Select(Label))@(r.Cloud == "Commercial" ? "" : $" ({CloudLabel(r.Cloud)})")</td>
+                                <td class="small">
+                                    @if (!r.Enabled)
+                                    {
+                                        <span class="text-body-secondary">Paused</span>
+                                    }
+                                    else if (r.LastError is not null)
+                                    {
+                                        <span class="dg-status-bad">@r.LastError</span>
+                                        @if (r.LastSuccessAt is not null)
+                                        {
+                                            <div class="text-body-secondary">Last collected @AgentHealth.Ago(r.LastSuccessAt)</div>
+                                        }
+                                    }
+                                    else if (r.LastSuccessAt is not null)
+                                    {
+                                        <span class="dg-status-ok">Collected @AgentHealth.Ago(r.LastSuccessAt)</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-body-secondary">Waiting for the first collection</span>
+                                    }
+                                    @if (SecretNote(r) is { } note)
+                                    {
+                                        <div class="@(note.Expired ? "dg-status-bad" : "dg-status-warn")">@note.Text</div>
+                                    }
+                                </td>
+                                <td class="num">@r.EventsCollected.ToString("N0", CultureInfo.InvariantCulture)</td>
+                                <td class="text-end text-nowrap small">
+                                    <a href="@($"search?q={Uri.EscapeDataString("dataset=m365.*")}&tenant={r.TenantSlug}&range=-24h")">Search</a> ·
+                                    <button type="button" style="font-size: inherit" class="btn btn-link p-0 align-baseline" disabled="@(_busy || !r.Enabled)" @onclick="() => CollectAsync(r)">Collect now</button> ·
+                                    <button type="button" style="font-size: inherit" class="btn btn-link p-0 align-baseline" @onclick="() => Edit(r)">Edit</button> ·
+                                    @if (_confirmRemove == r.Id)
+                                    {
+                                        <button type="button" style="font-size: inherit" class="btn btn-link p-0 align-baseline text-danger" @onclick="() => RemoveAsync(r)">Remove it</button>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" style="font-size: inherit" class="btn btn-link p-0 align-baseline text-danger" @onclick="() => _confirmRemove = r.Id">Remove…</button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+
+    <div class="row g-3">
+        <div class="col-xl-7">
+            <section class="dg-panel h-100">
+                <header><h2>@(_editing is null ? "Add an organization" : $"Edit {_editing.Name ?? _editing.DirectoryId}")</h2></header>
+                <div class="dg-body">
+                    <form @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                        <div class="row g-2 mb-2">
+                            <div class="col-sm-5">
+                                <label class="form-label small" for="m365tenant">Tenant</label>
+                                <select id="m365tenant" class="form-select form-select-sm" @bind="_tenant">
+                                    <option value="">Choose…</option>
+                                    @foreach (var t in _tenants)
+                                    {
+                                        <option value="@t.Slug">@t.Slug · @t.Name</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-sm-7">
+                                <label class="form-label small" for="m365name">Organization name</label>
+                                <input id="m365name" class="form-control form-control-sm" @bind="_name" placeholder="contoso.com" maxlength="200" />
+                            </div>
+                        </div>
+                        <div class="row g-2 mb-2">
+                            <div class="col-sm-7">
+                                <label class="form-label small" for="m365dir">Directory (tenant) ID</label>
+                                <input id="m365dir" class="form-control form-control-sm dg-mono" @bind="_directoryId" placeholder="From Entra ID → Overview" spellcheck="false" autocomplete="off" />
+                            </div>
+                            <div class="col-sm-5">
+                                <label class="form-label small" for="m365cloud">Microsoft cloud</label>
+                                <select id="m365cloud" class="form-select form-select-sm" @bind="_cloud">
+                                    @foreach (var c in Microsoft365Catalog.Clouds)
+                                    {
+                                        <option value="@c.Id">@c.Label</option>
+                                    }
+                                </select>
+                            </div>
+                        </div>
+                        <div class="row g-2 mb-3">
+                            <div class="col-sm-5">
+                                <label class="form-label small" for="m365app">Application (client) ID</label>
+                                <input id="m365app" class="form-control form-control-sm dg-mono" @bind="_clientId" spellcheck="false" autocomplete="off" />
+                            </div>
+                            <div class="col-sm-4">
+                                <label class="form-label small" for="m365secret">Client secret value</label>
+                                <input id="m365secret" type="password" class="form-control form-control-sm" @bind="_secret" autocomplete="new-password"
+                                       placeholder="@(_editing is null ? "" : "Saved; leave blank to keep")" />
+                            </div>
+                            <div class="col-sm-3">
+                                <label class="form-label small" for="m365exp">Secret expires</label>
+                                <input id="m365exp" type="date" class="form-control form-control-sm" @bind="_expires" />
+                            </div>
+                        </div>
+                        <fieldset class="mb-3">
+                            <legend class="form-label small">Collect</legend>
+                            @foreach (var t in Microsoft365Catalog.ContentTypes)
+                            {
+                                <div class="form-check mb-1">
+                                    <input class="form-check-input" type="checkbox" id="@($"ct-{t.Id}")" checked="@_types.Contains(t.Id)" @onchange="e => Toggle(t.Id, e.Value is true)" />
+                                    <label class="form-check-label small" for="@($"ct-{t.Id}")"><strong>@t.Label</strong>: @t.Help</label>
+                                </div>
+                            }
+                        </fieldset>
+                        @if (_editing is not null)
+                        {
+                            <div class="form-check mb-3">
+                                <input id="m365on" class="form-check-input" type="checkbox" @bind="_enabled" />
+                                <label class="form-check-label small" for="m365on">Collecting (untick to pause)</label>
+                            </div>
+                        }
+                        <div class="d-flex gap-2 align-items-center flex-wrap">
+                            <button class="btn btn-sm btn-primary" type="submit" disabled="@_busy">@(_editing is null ? "Add and collect" : "Save")</button>
+                            <button class="btn btn-sm btn-outline-secondary" type="button" disabled="@_busy" @onclick="TestAsync">@(_busy ? "Working…" : "Test sign-in")</button>
+                            @if (_editing is not null)
+                            {
+                                <button class="btn btn-sm btn-link" type="button" @onclick="Reset">Cancel</button>
+                            }
+                            <Status Value="@_outcome" />
+                        </div>
+                    </form>
+                </div>
+            </section>
+        </div>
+        <div class="col-xl-5">
+            <section class="dg-panel h-100">
+                <header><h2>Set up in the client's Entra ID</h2></header>
+                <div class="dg-body small">
+                    <ol class="ps-3 mb-2">
+                        <li class="mb-1">In <a href="https://entra.microsoft.com" target="_blank" rel="noopener">entra.microsoft.com</a>, signed in to the client's organization: <strong>App registrations → New registration</strong>. Name it <em>DG SIEM</em>, single tenant, no redirect URI.</li>
+                        <li class="mb-1"><strong>API permissions → Add a permission → Office 365 Management APIs → Application permissions</strong>: <code>ActivityFeed.Read</code> (and <code>ActivityFeed.ReadDlp</code> for DLP). Then <strong>Grant admin consent</strong>.</li>
+                        <li class="mb-1"><strong>Certificates &amp; secrets → New client secret</strong>. Copy its <em>Value</em> straight away, and note when it expires.</li>
+                        <li class="mb-1">From the app's <strong>Overview</strong>, copy the application (client) ID and the directory (tenant) ID into the form.</li>
+                        <li class="mb-1">Check auditing is on: <a href="https://purview.microsoft.com" target="_blank" rel="noopener">Microsoft Purview</a> → <strong>Audit</strong>. It's on by default for most organizations.</li>
+                    </ol>
+                    <p class="text-body-secondary mb-0">
+                        The first records can take up to 12 hours to appear after the subscriptions start; after that they arrive within about an hour of the activity.
+                        Turn on the <a href="integrations">Microsoft 365 integration</a> for its dashboards and alerts. More in <code>docs/microsoft365.md</code>.
+                    </p>
+                </div>
+            </section>
+        </div>
+    </div>
+</AdminOnly>
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private UserAccess? _access;
+    private IReadOnlyList<Microsoft365Row> _rows = [];
+    private IReadOnlyList<TenantSummary> _tenants = [];
+    private Microsoft365Row? _editing;
+    private string _tenant = string.Empty;
+    private string _name = string.Empty;
+    private string _directoryId = string.Empty;
+    private string _cloud = "Commercial";
+    private string _clientId = string.Empty;
+    private string _secret = string.Empty;
+    private DateOnly? _expires;
+    private HashSet<string> _types = [.. Microsoft365Catalog.DefaultContentTypes];
+    private bool _enabled = true;
+    private bool _busy;
+    private Guid? _confirmRemove;
+    private string? _error;
+    private DreaminGeek.Siem.Web.Components.Widgets.Outcome? _outcome;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _access = await Access.GetAsync((await AuthState).User, CancellationToken.None);
+        if (_access?.IsGlobalAdmin != true)
+        {
+            return;
+        }
+        _tenants = await Admin.ListTenantsAsync(_access, CancellationToken.None);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _rows = await Service.ListAsync(_access, CancellationToken.None);
+        }
+        catch (AdminException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private static string Label(string id) => Microsoft365Catalog.ContentTypes.FirstOrDefault(t => t.Id == id)?.Label ?? id;
+
+    private static string CloudLabel(string id) => Microsoft365Catalog.Clouds.FirstOrDefault(c => c.Id == id).Label ?? id;
+
+    private static (string Text, bool Expired)? SecretNote(Microsoft365Row r)
+    {
+        if (r.SecretExpires is not { } expires)
+        {
+            return null;
+        }
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var days = expires.DayNumber - today.DayNumber;
+        return days < 0 ? ($"Client secret expired {expires:yyyy-MM-dd}", true)
+            : days <= Microsoft365Service.SecretWarning.TotalDays ? ($"Client secret expires {expires:yyyy-MM-dd} ({days} days): create a new one", false)
+            : null;
+    }
+
+    private void Toggle(string id, bool on)
+    {
+        if (on)
+        {
+            _types.Add(id);
+        }
+        else
+        {
+            _types.Remove(id);
+        }
+    }
+
+    private void Edit(Microsoft365Row r)
+    {
+        _editing = r;
+        _tenant = r.TenantSlug;
+        _name = r.Name ?? string.Empty;
+        _directoryId = r.DirectoryId;
+        _cloud = r.Cloud;
+        _clientId = r.ClientId;
+        _secret = string.Empty;
+        _expires = r.SecretExpires;
+        _types = [.. r.ContentTypes];
+        _enabled = r.Enabled;
+        _outcome = null;
+        _confirmRemove = null;
+    }
+
+    private void Reset()
+    {
+        _editing = null;
+        _tenant = _name = _directoryId = _clientId = _secret = string.Empty;
+        _cloud = "Commercial";
+        _expires = null;
+        _types = [.. Microsoft365Catalog.DefaultContentTypes];
+        _enabled = true;
+    }
+
+    private Microsoft365Form Form() => new(_editing?.Id, _tenant, _directoryId, _name, _cloud, _clientId, _secret.Length > 0 ? _secret : null, _expires,
+        Microsoft365Catalog.ContentTypes.Select(t => t.Id).Where(_types.Contains).ToList(), _enabled);
+
+    private async Task SaveAsync()
+    {
+        _outcome = null;
+        _error = null;
+        var adding = _editing is null;
+        try
+        {
+            await Service.SaveAsync(_access, Form(), CancellationToken.None);
+            var name = string.IsNullOrWhiteSpace(_name) ? _directoryId.Trim() : _name.Trim();
+            Reset();
+            await LoadAsync();
+            _outcome = new(true, adding ? $"Added {name}. Collecting now; the first records can take up to 12 hours." : $"Saved {name}.");
+        }
+        catch (AdminException ex)
+        {
+            _outcome = new(false, ex.Message);
+        }
+    }
+
+    private async Task TestAsync()
+    {
+        _busy = true;
+        _outcome = null;
+        StateHasChanged();
+        try
+        {
+            _outcome = new(true, await Service.TestAsync(_access, Form(), CancellationToken.None));
+        }
+        catch (Exception ex) when (ex is AdminException or Microsoft365Exception or HttpRequestException or TaskCanceledException
+            or System.Security.Cryptography.CryptographicException)
+        {
+            _outcome = new(false, ex is HttpRequestException or TaskCanceledException ? "Couldn't reach Microsoft: " + ex.Message : ex.Message);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task CollectAsync(Microsoft365Row r)
+    {
+        _busy = true;
+        _error = null;
+        StateHasChanged();
+        try
+        {
+            await Service.CollectNowAsync(_access, r.Id, CancellationToken.None);
+            await LoadAsync();
+        }
+        catch (AdminException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task RemoveAsync(Microsoft365Row r)
+    {
+        _confirmRemove = null;
+        try
+        {
+            await Service.RemoveAsync(_access, r.Id, CancellationToken.None);
+            if (_editing?.Id == r.Id)
+            {
+                Reset();
+            }
+            await LoadAsync();
+        }
+        catch (AdminException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+}
