@@ -485,3 +485,12 @@ fieldset legend.form-label { float: none; font-size: 0.8125rem; }
   .dg-nav .dg-nav-group { display: block; height: 0; margin: 0.375rem 0.5rem; border-top: 1px solid var(--dg-rule); overflow: hidden; }
   .dg-nav-badge { position: absolute; top: 0.125rem; right: 0.25rem; min-width: 0.875rem; padding: 0 0.2rem; font-size: 0.5625rem; line-height: 0.875rem; }
 }
+
+/* Overview: what needs attention, and the client board. */
+.dg-attention-list { list-style: none; margin: 0; padding: 0; columns: 2 28rem; column-gap: 2rem; }
+.dg-attention-list li { break-inside: avoid; padding: .2rem 0; }
+.dg-attention-list a { color: var(--dg-text); text-decoration: none; }
+.dg-attention-list a:hover { text-decoration: underline; }
+.dg-board td, .dg-board th { white-space: nowrap; }
+.dg-board td a { text-decoration: none; }
+.dg-board td a:hover { text-decoration: underline; }

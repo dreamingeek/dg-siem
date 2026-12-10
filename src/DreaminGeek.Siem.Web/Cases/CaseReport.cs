@@ -150,7 +150,7 @@ public static class CaseReport
 
     private static string E(string? s) => WebUtility.HtmlEncode(s ?? string.Empty);
 
-    private const string Css = """
+    internal const string Css = """
         :root { --ink: #1d2430; --muted: #5d6777; --rule: #d9dde4; --accent: #9a5b00; --wash: #f5f6f8; }
         * { box-sizing: border-box; }
         body { margin: 0 auto; max-width: 60rem; padding: 2.5rem 1.5rem 3rem; color: var(--ink); background: #fff;

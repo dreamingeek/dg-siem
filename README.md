@@ -70,6 +70,7 @@ Before exposing it to the internet, put port 8080 behind a TLS reverse proxy and
 | [Phones and PBXs](docs/phones.md) | FreePBX/Asterisk and FusionPBX logging |
 | [Users and access](docs/users.md) | Accounts, client logins, two-factor, single sign-on (Authentik), tenant isolation |
 | [Audit log and exports](docs/audit.md) | Who signed in, searched, exported or changed what; CSV/JSON exports for examiners; exporting and deleting a departing client's data |
+| [Overview and client reports](docs/overview.md) | The morning view across clients: what needs attention, the client board, coverage gaps; monthly client summaries |
 | [Search](docs/search.md) | The pipe language and the search page |
 | [Dashboards](docs/dashboards.md) | Panels, starter dashboards |
 | [Incident cases](docs/cases.md) | Incident records: timeline, notes, attached alerts, searches and events, Reg S-P notice dates, printable report |
