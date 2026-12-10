@@ -77,3 +77,17 @@ public sealed class AuditTests
         Assert.Equal(10_000, compiler.Compile(parser.Parse("dataset=syslog | head 50000"), request with { Query = "dataset=syslog | head 50000" }).RowLimit);
     }
 }
+
+public sealed class OffboardingTests
+{
+    [Theory]
+    [InlineData("acme-20261210-160949.zip", "acme")]
+    [InlineData("acme-west-20261210-160949.zip", "acme-west")]
+    [InlineData("../acme-20261210-160949.zip", null)]
+    [InlineData("acme-20261210-160949.zip.partial", null)]
+    [InlineData("Acme-20261210-160949.zip", null)]
+    [InlineData("acme.zip", null)]
+    [InlineData("config/dg-siem-20261210.tar", null)]
+    public void Export_file_names_are_checked_and_give_the_tenant(string file, string? slug) =>
+        Assert.Equal(slug, DreaminGeek.Siem.Web.Admin.TenantOffboarding.SlugOfExport(file));
+}

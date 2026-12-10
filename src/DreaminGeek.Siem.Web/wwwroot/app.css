@@ -452,3 +452,7 @@ fieldset legend.form-label { float: none; font-size: 0.8125rem; }
 /* Audit log: long queries wrap instead of widening the table. */
 .dg-audit-target code { white-space: pre-wrap; word-break: break-word; }
 .dg-audit-target { max-width: 32rem; }
+
+/* Offboarding: the irreversible step stands apart. */
+.dg-danger-zone { border-color: var(--bs-danger-border-subtle); }
+.dg-danger-zone > header h2 { color: var(--bs-danger-text-emphasis); }
