@@ -269,6 +269,6 @@ public sealed partial class IngestPipeline : BackgroundService
     private static partial void LogShutdownLost(ILogger logger, Exception ex, int count);
 }
 
-/// <summary>The server's write queue, for Administration &gt; Health.</summary>
+/// <summary>The server's write queue, for Health.</summary>
 /// <param name="FailingSince">When writes to the event store started failing; null while they work.</param>
 public sealed record IngestStatus(int Queued, int Capacity, DateTimeOffset? FailingSince, string? LastError, long Written, DateTimeOffset? LastWrite);

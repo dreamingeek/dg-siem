@@ -142,13 +142,13 @@ public sealed partial class AlertDispatcher(
             var config = await settings.GetPsaAsync(ct);
             if (string.IsNullOrEmpty(tenant.PsaClientId))
             {
-                throw new PsaException($"Tenant {tenant.Slug} isn't linked to an AlgaPSA client. Set it under Administration → Notifications.");
+                throw new PsaException($"Tenant {tenant.Slug} isn't linked to an AlgaPSA client. Set it under Settings → Notifications.");
             }
             var board = tenant.PsaBoardId ?? config.DefaultBoard?.Id
-                ?? throw new PsaException("No AlgaPSA board is chosen. Set a default board under Administration → Notifications.");
+                ?? throw new PsaException("No AlgaPSA board is chosen. Set a default board under Settings → Notifications.");
             if (!config.Priorities.TryGetValue(rule.Severity, out var priority))
             {
-                throw new PsaException($"No AlgaPSA priority is chosen for {rule.Severity} alerts. Set it under Administration → Notifications.");
+                throw new PsaException($"No AlgaPSA priority is chosen for {rule.Severity} alerts. Set it under Settings → Notifications.");
             }
 
             // A repeat of an alert whose ticket is still open becomes a note on that ticket.

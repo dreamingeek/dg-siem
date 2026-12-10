@@ -1,6 +1,6 @@
 # Health
 
-**Administration → Health** shows whether everything that has to work for logs to arrive, be kept and raise alerts is working, and what to fix when it isn't. It refreshes every minute while it's open, and an alert email's link opens it for that tenant (`admin/health?tenant=acme`).
+**Health** shows whether everything that has to work for logs to arrive, be kept and raise alerts is working, and what to fix when it isn't. It refreshes every minute while it's open, and an alert email's link opens it for that tenant (`admin/health?tenant=acme`).
 
 ## Checks
 

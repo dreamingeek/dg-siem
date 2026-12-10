@@ -1,4 +1,4 @@
-@* Administration → Users: single sign-on through Authentik or another OpenID Connect provider. *@
+@* Settings → Single sign-on: single sign-on through Authentik or another OpenID Connect provider. *@
 @using DreaminGeek.Siem.Alerting
 @using DreaminGeek.Siem.Web.Admin
 @using DreaminGeek.Siem.Web.Security
@@ -22,7 +22,7 @@
     <div class="dg-body">
         <p class="small text-body-secondary">
             Sign in through Authentik (or another OpenID Connect provider) instead of a password and authenticator code; the provider asks for the second
-            factor. Accounts are still added here. Each person links their provider account once from their account page, or it links by itself when the
+            factor. Accounts are still added on <a href="admin/users">Users</a>. Each person links their provider account once from their account page, or it links by itself when the
             provider marks their email as verified.
         </p>
         <form class="row g-2" @onsubmit="SaveAsync" @onsubmit:preventDefault autocomplete="off">

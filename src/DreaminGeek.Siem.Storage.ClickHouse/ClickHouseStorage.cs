@@ -23,7 +23,7 @@ public sealed record StorageUsage(string Tenant, string Dataset, long Events, lo
 public sealed record ColdBucket(string Endpoint, string AccessKeyId, string SecretAccessKey);
 
 /// <summary>
-/// Retention and tiering on the events table (Administration &gt; Storage). The cold tier needs a <c>tiered</c>
+/// Retention and tiering on the events table (Storage). The cold tier needs a <c>tiered</c>
 /// storage policy with a <c>cold</c> volume in ClickHouse's config (deploy/clickhouse/storage-s3.xml); this class
 /// switches the table onto it and owns the table's TTL from then on.
 /// </summary>
@@ -155,7 +155,7 @@ public sealed partial class ClickHouseStorage(ClickHouseClient client, IOptions<
         ArgumentNullException.ThrowIfNull(bucket);
         var root = dataPath.EndsWith('/') ? dataPath : dataPath + "/";
         var config = new System.Xml.Linq.XElement("clickhouse",
-            new System.Xml.Linq.XComment(" Written by DG SIEM (Administration > Storage). Edits here are overwritten. "),
+            new System.Xml.Linq.XComment(" Written by DG SIEM (Storage). Edits here are overwritten. "),
             new System.Xml.Linq.XElement("storage_configuration",
                 new System.Xml.Linq.XElement("disks",
                     new System.Xml.Linq.XElement(ColdDisk,

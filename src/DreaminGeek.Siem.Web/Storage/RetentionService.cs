@@ -6,7 +6,7 @@ using DreaminGeek.Siem.Web.Admin;
 namespace DreaminGeek.Siem.Web.Storage;
 
 /// <summary>
-/// Retention rules and the cold tier (Administration &gt; Storage): saved in PostgreSQL, applied to ingest (each
+/// Retention rules and the cold tier (Storage): saved in PostgreSQL, applied to ingest (each
 /// event's retention_days) and to the ClickHouse table's TTL. Loaded at startup.
 /// </summary>
 public sealed partial class RetentionService(SettingsStore settings, RetentionPolicy policy, ClickHouseStorage storage, ColdStorageService coldStorage, ILogger<RetentionService> logger) : IHostedService

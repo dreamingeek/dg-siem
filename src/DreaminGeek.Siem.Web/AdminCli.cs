@@ -238,7 +238,7 @@ public static class AdminCli
 
                 case ["sso", "off"]:
                 {
-                    // Edits the same setting as Administration → Users, without needing the settings service.
+                    // Edits the same setting as Settings → Single sign-on, without needing the settings service.
                     var row = await db.AppSettings.FirstOrDefaultAsync(x => x.Key == DreaminGeek.Siem.Alerting.SettingsStore.SsoKey);
                     if (row is null)
                     {
@@ -257,7 +257,7 @@ public static class AdminCli
 
                 case ["user", "2fa-required", var onOff and ("on" or "off")]:
                 {
-                    // Edits the same setting as Administration → Users, without needing the settings service.
+                    // Edits the same setting as Users, without needing the settings service.
                     var row = await db.AppSettings.FirstOrDefaultAsync(x => x.Key == "general");
                     var json = System.Text.Json.Nodes.JsonNode.Parse(row?.Value ?? "{}")!.AsObject();
                     json["timeZone"] ??= "UTC";

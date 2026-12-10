@@ -12,7 +12,7 @@ setup:
   steps:
     - "No agent needed: the DG SIEM server collects from Microsoft's cloud, so it needs outbound HTTPS to `login.microsoftonline.com` and `manage.office.com`."
     - "In the client's Entra ID: **App registrations → New registration** (single tenant, no redirect URI). Under **API permissions** add **Office 365 Management APIs → Application permissions → ActivityFeed.Read** and **Grant admin consent**. Under **Certificates & secrets** create a client secret and copy its value."
-    - "On **Administration → Microsoft 365**, add the organization for this tenant with its directory (tenant) ID, the application (client) ID and the secret, and **Test sign-in**."
+    - "On **Microsoft 365**, add the organization for this tenant with its directory (tenant) ID, the application (client) ID and the secret, and **Test sign-in**."
     - "The first records can take up to 12 hours to appear after DG SIEM starts the subscriptions. After that, activity usually arrives within an hour."
     - "Edit the unusual-country alert's list to the countries the client's people sign in from before turning it on."
 
@@ -107,7 +107,7 @@ alerts:
     suppressMinutes: 240
   - key: stopped
     name: 'Microsoft 365: no audit records for a day'
-    description: 'Nothing collected for this tenant in 24 hours. Check its status on Administration → Microsoft 365 (an expired client secret is the usual cause).'
+    description: 'Nothing collected for this tenant in 24 hours. Check its status on Microsoft 365 (an expired client secret is the usual cause).'
     search: 'dataset=m365.* | stats count() as events | where events > 0'
     timeRange: 24h
     schedule: '17 * * * *'

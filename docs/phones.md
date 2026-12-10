@@ -4,7 +4,7 @@ The **Phone systems** [integration pack](integrations.md) (**Integrations**) has
 
 ## Asterisk / FreePBX
 
-Install the agent on the PBX (Administration → Agents → **Enroll agent** gives a one-line install command; the PBX must be able to reach the server's agent port) and give it a `File` input for Asterisk's `full` log:
+Install the agent on the PBX (Agents → **Enroll agent** gives a one-line install command; the PBX must be able to reach the server's agent port) and give it a `File` input for Asterisk's `full` log:
 
 ```json
 {

@@ -1,6 +1,6 @@
 # Backups
 
-**Administration → Backups** backs the server up every night into a folder on its host:
+**Backups** backs the server up every night into a folder on its host:
 
 | File | Written by | Holds | Encrypted |
 |---|---|---|---|
@@ -30,7 +30,7 @@ In `deploy/` on the server:
    git pull && docker compose up -d --build
    ```
 
-4. Open **Administration → Backups**. Any setup problem shows at the top. Set the time (in the time zone from **Notifications → General**) and press **Back up now** to check it works.
+4. Open **Backups**. Any setup problem shows at the top. Set the time (in the time zone from **Notifications → General**) and press **Back up now** to check it works.
 
 From the command line: `dg-siem-server backup now` and `dg-siem-server backup list`.
 

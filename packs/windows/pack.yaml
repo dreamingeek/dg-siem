@@ -8,8 +8,8 @@ description: Sign-ins and failures, lockouts, account and privileged-group chang
 
 setup:
   steps:
-    - "Once: upload the Windows agent package (`dg-siem-agent-…-win-x64.zip`) on **Administration → Agent updates**."
-    - On **Administration → Agents**, choose **Enroll an agent** for this tenant and copy the Windows command.
+    - "Once: upload the Windows agent package (`dg-siem-agent-…-win-x64.zip`) on **Agents → Agent updates**."
+    - On **Agents**, choose **Enroll an agent** for this tenant and copy the Windows command.
     - Run it in an Administrator PowerShell on each server or workstation (or from your RMM as SYSTEM). The agent reads the Security, System, Application, Defender, PowerShell and Sysmon logs by default; nothing else to set up.
     - "Sign-in events need logon auditing: check that **Audit Logon** (success and failure) is on in the audit policy (Group Policy: **Advanced Audit Policy Configuration → Logon/Logoff**)."
 

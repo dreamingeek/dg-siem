@@ -54,7 +54,7 @@ builder.Services.AddSingleton<DreaminGeek.Siem.Web.Features.FeatureState>();
 builder.Services.AddSingleton<DreaminGeek.Siem.Alerting.IHealthAlertSource, DreaminGeek.Siem.Web.Health.HealthAlertSource>();
 builder.Services.AddSingleton<DreaminGeek.Siem.Web.Admin.AdminService>();
 builder.Services.AddMemoryCache();
-// Nightly backups (Administration > Backups, `dg-siem-server backup ...`).
+// Nightly backups (Backups, `dg-siem-server backup ...`).
 builder.Services.Configure<DreaminGeek.Siem.Web.Backups.BackupOptions>(builder.Configuration.GetSection(DreaminGeek.Siem.Web.Backups.BackupOptions.SectionName));
 builder.Services.AddSingleton<DreaminGeek.Siem.Web.Backups.BackupService>();
 if (isAdminCommand)
@@ -146,7 +146,7 @@ builder.Services.ConfigureApplicationCookie(o =>
 builder.Services.AddAgentAuthentication(auth);
 if (!isAdminCommand)
 {
-    // Single sign-on (Authentik or another OpenID Connect provider), set up in Administration → Users; the
+    // Single sign-on (Authentik or another OpenID Connect provider), set up in Settings → Single sign-on; the
     // options are built from those settings.
     auth.AddOpenIdConnect(DreaminGeek.Siem.Web.Security.Sso.Scheme, _ => { });
     builder.Services.AddSingleton<DreaminGeek.Siem.Web.Security.SsoService>();
@@ -186,7 +186,7 @@ if (!isAdminCommand)
     builder.Services.AddSingleton<DreaminGeek.Siem.Web.GeoIp.GeoIpUpdater>();
     builder.Services.AddHostedService(sp => sp.GetRequiredService<DreaminGeek.Siem.Web.GeoIp.GeoIpUpdater>());
     builder.Services.AddDgSiemAlerting();
-    // Threat intel (off until switched on under Administration > Features).
+    // Threat intel (off until switched on under Settings > Features).
     builder.Services.AddSingleton<DreaminGeek.Siem.Ingest.ThreatIntel.ThreatIntelEnricher>();
     builder.Services.AddSingleton<DreaminGeek.Siem.Ingest.ThreatIntel.IThreatIntelEnricher>(sp => sp.GetRequiredService<DreaminGeek.Siem.Ingest.ThreatIntel.ThreatIntelEnricher>());
     builder.Services.AddHttpClient(DreaminGeek.Siem.Web.ThreatIntel.ThreatIntelService.HttpClientName, http =>
@@ -222,6 +222,7 @@ if (!isAdminCommand)
     builder.Services.AddHostedService(sp => sp.GetRequiredService<DreaminGeek.Siem.Web.Microsoft365.Microsoft365Collector>());
     builder.Services.AddSingleton<DreaminGeek.Siem.Web.Microsoft365.Microsoft365Service>();
     builder.Services.AddSingleton<DreaminGeek.Siem.Web.Cases.CaseService>();
+    builder.Services.AddSingleton<DreaminGeek.Siem.Web.Navigation.NavCounts>();
 
     builder.Services.AddRazorComponents()
         .AddInteractiveServerComponents();
@@ -336,7 +337,7 @@ app.MapGet("/admin/agent-packages/{platform}/{version}", async (string platform,
         ? Results.File(packages.PackagePath(package), package.IsWindows ? "application/zip" : "application/gzip", package.PackageFile)
         : Results.NotFound();
 }).RequireAuthorization();
-// A tenant's offboarding export (Administration > Tenants > Offboard; UI port, global admins only).
+// A tenant's offboarding export (Tenants > Offboard; UI port, global admins only).
 app.MapGet("/admin/tenant-exports/{file}", async (string file, HttpContext context, DreaminGeek.Siem.Web.Security.TenantAccess access,
     DreaminGeek.Siem.Web.Admin.TenantOffboarding offboarding) =>
 {

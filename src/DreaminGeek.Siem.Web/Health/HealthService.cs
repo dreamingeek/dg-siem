@@ -36,7 +36,7 @@ public sealed record HealthReport(
 /// <summary>A scrape target and, when its last scrape failed, why (from the agent).</summary>
 public sealed record TargetHealth(MetricTarget Target, TargetState State, string? Error);
 
-/// <summary>Administration &gt; Health: everything that has to work for logs to arrive, be kept, and raise alerts.</summary>
+/// <summary>Health: everything that has to work for logs to arrive, be kept, and raise alerts.</summary>
 public sealed class HealthService(
     SourceActivity sources,
     MetricTargets metricTargets,

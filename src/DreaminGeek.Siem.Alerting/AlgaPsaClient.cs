@@ -157,7 +157,7 @@ public sealed class AlgaPsaClient(IHttpClientFactory httpFactory)
         ArgumentNullException.ThrowIfNull(settings);
         if (!settings.IsConfigured)
         {
-            throw new PsaException("AlgaPSA isn't set up. Add its URL and API key under Administration → Notifications.");
+            throw new PsaException("AlgaPSA isn't set up. Add its URL and API key under Settings → Notifications.");
         }
         if (!Uri.TryCreate(settings.BaseUrl.TrimEnd('/') + "/", UriKind.Absolute, out var baseUri) || baseUri.Scheme is not ("https" or "http"))
         {

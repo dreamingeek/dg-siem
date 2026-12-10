@@ -21,7 +21,7 @@ public sealed class SmtpEmailSender : IEmailSender
         ArgumentNullException.ThrowIfNull(recipients);
         if (!settings.IsConfigured)
         {
-            throw new EmailException("Email isn't set up. Add the SMTP relay under Administration → Notifications.");
+            throw new EmailException("Email isn't set up. Add the SMTP relay under Settings → Notifications.");
         }
 
         var message = new MimeMessage();

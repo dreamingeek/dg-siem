@@ -4,7 +4,7 @@ The server hands out agent versions you upload: to new machines through a one-li
 
 ## Upload a version
 
-**Administration → Agent updates → Upload a version.** Upload the agent package (`dg-siem-agent-…-linux-x64.tar.gz`, `…-win-x64.zip`, as built by CI or a release) or the agent binary itself. The server reads the platform (Linux x64/ARM64, Windows x64) and the version from the file, so there's nothing to fill in; it only accepts agents from 0.4.0 on, which carry their version inside them.
+**Agents → Agent updates → Upload a version.** Upload the agent package (`dg-siem-agent-…-linux-x64.tar.gz`, `…-win-x64.zip`, as built by CI or a release) or the agent binary itself. The server reads the platform (Linux x64/ARM64, Windows x64) and the version from the file, so there's nothing to fill in; it only accepts agents from 0.4.0 on, which carry their version inside them.
 
 From the binary, the server builds an install package with its own copy of the install scripts and systemd units. The three newest versions per platform are kept (`AgentPackages:Directory`, default `/var/lib/dg-siem/agent-packages` on the data volume).
 

@@ -1,0 +1,35 @@
+@* Tabs between the pages that share one menu entry: Agents, Enrichment, Settings. *@
+@using DreaminGeek.Siem.Web.Components.Layout
+@inject NavigationManager Nav
+@inject DreaminGeek.Siem.Web.Features.FeatureState Features
+
+@if (_items.Count > 1)
+{
+    <nav class="dg-tabs" aria-label="@Label">
+        @foreach (var (href, label) in _items)
+        {
+            var active = NavItem.Path(Nav) == href;
+            <a href="@href" class="@(active ? "active" : null)" aria-current="@(active ? "page" : null)">@label</a>
+        }
+    </nav>
+}
+
+@code {
+    /// <summary><c>agents</c>, <c>enrichment</c> or <c>settings</c>.</summary>
+    [Parameter, EditorRequired] public string Group { get; set; } = string.Empty;
+
+    private List<(string Href, string Label)> _items = [];
+    private string Label => Group switch { "agents" => "Agents", "enrichment" => "Enrichment", _ => "Settings" };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _items = Group switch
+        {
+            "agents" => [("admin/agents", "Agents"), ("admin/agent-updates", "Agent updates")],
+            "enrichment" => (await Features.GetAsync(CancellationToken.None)).ThreatIntel
+                ? [("admin/geoip", "GeoIP"), ("admin/threat-intel", "Threat intel")]
+                : [("admin/geoip", "GeoIP")],
+            _ => [("admin/notifications", "Notifications"), ("admin/sso", "Single sign-on"), ("admin/features", "Features")],
+        };
+    }
+}

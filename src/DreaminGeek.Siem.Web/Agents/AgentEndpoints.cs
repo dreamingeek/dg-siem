@@ -49,7 +49,7 @@ public static class AgentEndpoints
             }
             if (!AgentPackageStore.Platforms.Contains(platform) || packages.Latest(platform) is not { } package)
             {
-                return Results.Problem($"No agent for {platform} has been uploaded (Administration > Agent updates).", statusCode: StatusCodes.Status404NotFound);
+                return Results.Problem($"No agent for {platform} has been uploaded (Agents > Agent updates).", statusCode: StatusCodes.Status404NotFound);
             }
             return Results.File(packages.PackagePath(package), package.IsWindows ? "application/zip" : "application/gzip", package.PackageFile);
         }).AllowAnonymous();

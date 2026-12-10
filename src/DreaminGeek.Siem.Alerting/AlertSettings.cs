@@ -61,7 +61,7 @@ public enum GeoIpProvider
 public sealed record GeoIpSettings(GeoIpProvider Provider, string? MaxMindAccountId, string? MaxMindLicenseKey, bool EnrichDestination = true);
 
 /// <summary>
-/// Optional parts of DG SIEM (Administration &gt; Features). Off ones do nothing in the background and are hidden
+/// Optional parts of DG SIEM (Settings &gt; Features). Off ones do nothing in the background and are hidden
 /// from the menu, so an install can be a plain log collector.
 /// </summary>
 /// <param name="ThreatIntel">Download threat feeds and mark events from or to listed addresses (off by default: it reaches out to the feeds' sites).</param>
@@ -85,7 +85,7 @@ public sealed record ThreatIntelSettings(IReadOnlyDictionary<string, bool> Feeds
 /// <summary>A source left out of quiet-source alerts (a retired device), by <c>tenant|dataset|host</c>.</summary>
 public sealed record IgnoredSource(string Key, DateTimeOffset At, string By);
 
-/// <summary>Administration &gt; Health.</summary>
+/// <summary>Health.</summary>
 public sealed record HealthSettings(IReadOnlyList<IgnoredSource> Ignored)
 {
     public static HealthSettings Default { get; } = new([]);
@@ -93,11 +93,11 @@ public sealed record HealthSettings(IReadOnlyList<IgnoredSource> Ignored)
     public bool IsIgnored(string key) => Ignored.Any(i => string.Equals(i.Key, key, StringComparison.Ordinal));
 }
 
-/// <summary>The cold tier's S3-compatible bucket (Administration &gt; Storage). The secret is stored encrypted.</summary>
+/// <summary>The cold tier's S3-compatible bucket (Storage). The secret is stored encrypted.</summary>
 public sealed record ColdStorageSettings(string Endpoint, string AccessKeyId, string? SecretAccessKey);
 
 /// <summary>
-/// Sign-in through an OpenID Connect provider such as Authentik (Administration &gt; Users). The client secret is
+/// Sign-in through an OpenID Connect provider such as Authentik (Users). The client secret is
 /// stored encrypted.
 /// </summary>
 /// <param name="Authority">The provider's issuer, e.g. <c>https://auth.example.com/application/o/dg-siem/</c>.</param>
