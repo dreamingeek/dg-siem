@@ -1,0 +1,151 @@
+@* Adds a search, an alert or an event to an incident case: an open case for the client, or a new one. *@
+@using DreaminGeek.Siem.Data.Entities
+@using DreaminGeek.Siem.Web.Admin
+@using DreaminGeek.Siem.Web.Cases
+@using DreaminGeek.Siem.Web.Search
+@using DreaminGeek.Siem.Web.Security
+@inject CaseService Cases
+@inject AdminService Admin
+
+<form class="dg-add-case d-flex flex-wrap gap-2 align-items-end" @onsubmit="AddAsync" @onsubmit:preventDefault>
+    @if (string.IsNullOrEmpty(Tenant))
+    {
+        <div>
+            <label class="form-label small mb-1" for="@($"{_id}-t")">Client</label>
+            <select id="@($"{_id}-t")" class="form-select form-select-sm" value="@_tenant" @onchange="TenantChangedAsync">
+                <option value="">Choose…</option>
+                @foreach (var t in _tenants)
+                {
+                    <option value="@t">@t</option>
+                }
+            </select>
+        </div>
+    }
+    <div>
+        <label class="form-label small mb-1" for="@($"{_id}-c")">Case</label>
+        <select id="@($"{_id}-c")" class="form-select form-select-sm" style="max-width: 22rem;" @bind="_case">
+            <option value="0">New case…</option>
+            @foreach (var c in _open)
+            {
+                <option value="@c.Number">@c.Number: @c.Title</option>
+            }
+        </select>
+    </div>
+    @if (_case == 0)
+    {
+        <div class="flex-grow-1" style="min-width: 16rem;">
+            <label class="form-label small mb-1" for="@($"{_id}-n")">New case title</label>
+            <input id="@($"{_id}-n")" class="form-control form-control-sm" @bind="_title" @bind:event="oninput" maxlength="300" />
+        </div>
+        <div>
+            <label class="form-label small mb-1" for="@($"{_id}-s")">Severity</label>
+            <select id="@($"{_id}-s")" class="form-select form-select-sm" @bind="_severity">
+                @foreach (var s in Enum.GetValues<AlertSeverity>())
+                {
+                    <option value="@s">@s</option>
+                }
+            </select>
+        </div>
+    }
+    @if (Query is not null)
+    {
+        <div class="flex-grow-1" style="min-width: 14rem;">
+            <label class="form-label small mb-1" for="@($"{_id}-d")">What it shows (optional)</label>
+            <input id="@($"{_id}-d")" class="form-control form-control-sm" @bind="_note" maxlength="300" placeholder="e.g. Sign-ins from the attacker's address" />
+        </div>
+    }
+    <button type="submit" class="btn btn-sm btn-primary" disabled="@(_busy || string.IsNullOrEmpty(_tenant) || (_case == 0 && string.IsNullOrWhiteSpace(_title)))">Add to case</button>
+    <button type="button" class="btn btn-sm btn-link" @onclick="OnClose">Cancel</button>
+    @if (_error is not null)
+    {
+        <span class="dg-status dg-status-bad small" role="alert">@_error</span>
+    }
+</form>
+
+@code {
+    [Parameter, EditorRequired] public UserAccess? Access { get; set; }
+    /// <summary>The client the evidence is from; empty lets the user choose (a search over all tenants).</summary>
+    [Parameter] public string? Tenant { get; set; }
+    [Parameter] public string? SuggestedTitle { get; set; }
+    /// <summary>A search to attach (with <see cref="From"/> and <see cref="To"/>).</summary>
+    [Parameter] public string? Query { get; set; }
+    [Parameter] public DateTimeOffset? From { get; set; }
+    [Parameter] public DateTimeOffset? To { get; set; }
+    /// <summary>An alert firing to attach.</summary>
+    [Parameter] public Guid? FiringId { get; set; }
+    /// <summary>An event to attach.</summary>
+    [Parameter] public EventDetail? Event { get; set; }
+    [Parameter] public AlertSeverity Severity { get; set; } = AlertSeverity.Medium;
+    [Parameter] public EventCallback<int> OnAdded { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private readonly string _id = "atc" + Guid.NewGuid().ToString("N")[..6];
+    private IReadOnlyList<string> _tenants = [];
+    private IReadOnlyList<CaseChoice> _open = [];
+    private string _tenant = string.Empty;
+    private int _case;
+    private string _title = string.Empty;
+    private string _note = string.Empty;
+    private AlertSeverity _severity;
+    private bool _busy;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _title = SuggestedTitle ?? string.Empty;
+        _severity = Severity;
+        _tenant = Tenant ?? string.Empty;
+        if (string.IsNullOrEmpty(Tenant) && Access is not null)
+        {
+            _tenants = (await Admin.ListTenantsAsync(Access, CancellationToken.None)).Select(t => t.Slug).ToList();
+        }
+        await LoadCasesAsync();
+    }
+
+    private async Task TenantChangedAsync(ChangeEventArgs e)
+    {
+        _tenant = e.Value?.ToString() ?? string.Empty;
+        _case = 0;
+        await LoadCasesAsync();
+    }
+
+    private async Task LoadCasesAsync()
+    {
+        _open = string.IsNullOrEmpty(_tenant) ? [] : await Cases.OpenCasesAsync(Access, _tenant, CancellationToken.None);
+    }
+
+    private async Task AddAsync()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            var number = _case;
+            if (number == 0)
+            {
+                number = await Cases.CreateAsync(Access, _tenant, _title, _severity, null, null, CancellationToken.None);
+            }
+            if (FiringId is { } firing)
+            {
+                await Cases.AttachAlertAsync(Access, number, firing, CancellationToken.None);
+            }
+            else if (Event is not null)
+            {
+                await Cases.AttachEventAsync(Access, number, Event, CancellationToken.None);
+            }
+            else if (Query is not null && From is { } from && To is { } to)
+            {
+                await Cases.AttachSearchAsync(Access, number, Query, from, to, _note, CancellationToken.None);
+            }
+            await OnAdded.InvokeAsync(number);
+        }
+        catch (AdminException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

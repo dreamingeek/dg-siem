@@ -55,9 +55,10 @@ When a client leaves, **Administration → Tenants → Export or delete…** sho
    - `alert-history.csv`: alerts that fired for the tenant;
    - `audit-log.csv`: audit entries involving the tenant;
    - `agents.json`: the tenant's agents and their input settings;
+   - `cases.json` and `cases/case-N.html`: incident cases with their timelines and evidence, and a printable report of each;
    - `README.txt`: what each file is, its record count and SHA-256.
 
    Download it from the page, hand it over, then delete the file. Export files stay until you delete them.
-2. **Delete.** After you type the tenant's slug and confirm the client has their export (or doesn't want one), DG SIEM removes the tenant's events, metrics and source activity from ClickHouse, then its agents (they can no longer send), enrollment tokens, Microsoft 365 connections, user access, alerts just for that tenant and their history, drop rules and packs, the tenant itself, and its ClickHouse row policy and role. ClickHouse removes the rows in the background; the page shows how many are still on disk. User accounts are kept (remove them on **Users** if they should go too), and so is the audit log.
+2. **Delete.** After you type the tenant's slug and confirm the client has their export (or doesn't want one), DG SIEM removes the tenant's events, metrics and source activity from ClickHouse, then its agents (they can no longer send), enrollment tokens, Microsoft 365 connections, incident cases, user access, alerts just for that tenant and their history, drop rules and packs, the tenant itself, and its ClickHouse row policy and role. ClickHouse removes the rows in the background; the page shows how many are still on disk. User accounts are kept (remove them on **Users** if they should go too), and so is the audit log.
 
 Copies in DG SIEM's backups age out with the backup retention, and the agents themselves should be uninstalled at the client. Exports, downloads, export-file deletions and the tenant deletion are recorded as `tenant.export`, `tenant.export-download`, `tenant.export-delete` and `tenant.delete`.

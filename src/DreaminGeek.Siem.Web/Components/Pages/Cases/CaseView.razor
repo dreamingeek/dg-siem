@@ -1,0 +1,315 @@
+@page "/cases/{Number:int}"
+@rendermode InteractiveServer
+@using System.Globalization
+@using DreaminGeek.Siem.Data.Entities
+@using DreaminGeek.Siem.Web.Admin
+@using DreaminGeek.Siem.Web.Alerts
+@using DreaminGeek.Siem.Web.Cases
+@using DreaminGeek.Siem.Web.Security
+@inject CaseService Cases
+@inject TenantAccess Access
+
+<PageTitle>@(_case is null ? "Case" : $"Case {_case.Number}: {_case.Title}") · DG SIEM</PageTitle>
+
+<AdminOnly Access="_access">
+    @if (_case is null)
+    {
+        <div class="dg-page-head"><h1>Case @Number</h1><p><a href="cases">Cases</a> / @(_loaded ? "there's no such case." : "loading…")</p></div>
+    }
+    else
+    {
+        var c = _case;
+        <div class="dg-page-head d-flex align-items-start gap-3 flex-wrap">
+            <div class="me-auto">
+                <h1>Case @c.Number: @c.Title</h1>
+                <p>
+                    <a href="cases">Cases</a> / @c.TenantName (@c.Tenant) ·
+                    <span class="@AlertUi.SeverityClass(c.Severity)">@c.Severity</span> · @c.Status ·
+                    opened @CaseService.Time(c.OpenedAt) by @c.OpenedBy
+                </p>
+            </div>
+            <a class="btn btn-sm btn-outline-secondary" href="@($"cases/{c.Number}/report")" target="_blank" rel="noopener" data-enhance-nav="false">Report (print or save as PDF)</a>
+        </div>
+
+        @if (_error is not null)
+        {
+            <div class="alert alert-danger small" role="alert">@_error</div>
+        }
+
+        <div class="row g-3">
+            <div class="col-xl-8">
+                <section class="dg-panel">
+                    <header><h2>Timeline</h2></header>
+                    <div class="dg-body">
+                        <form class="mb-3" @onsubmit="AddNoteAsync" @onsubmit:preventDefault>
+                            <label class="form-label small" for="caseNote">Add a note: what you found, did or decided</label>
+                            <textarea id="caseNote" class="form-control form-control-sm mb-2" rows="3" @bind="_note" @bind:event="oninput"></textarea>
+                            <button class="btn btn-sm btn-primary" type="submit" disabled="@string.IsNullOrWhiteSpace(_note)">Add note</button>
+                            <span class="small text-body-secondary ms-2">Entries can't be edited or removed afterwards.</span>
+                        </form>
+                        <ol class="dg-case-timeline">
+                            @foreach (var e in c.Entries.Reverse())
+                            {
+                                <li class="@($"dg-case-{e.Kind.ToString().ToLowerInvariant()}")">
+                                    <div class="dg-case-when">
+                                        <span title="@CaseService.Time(e.At)">@e.At.UtcDateTime.ToString("MMM d, HH:mm", CultureInfo.InvariantCulture)</span>
+                                        <span class="text-body-secondary">@e.Actor</span>
+                                    </div>
+                                    <div class="dg-case-what">
+                                        @if (e.Kind != CaseEntryKind.Note)
+                                        {
+                                            <div class="dg-case-kind">@CaseReport.Kind(e.Kind)</div>
+                                        }
+                                        <div class="dg-case-text">@e.Text</div>
+                                        @if (e.Evidence is { } ev)
+                                        {
+                                            @if (ev.Query is { Length: > 0 } q)
+                                            {
+                                                <div class="small mt-1">
+                                                    <code class="dg-log">@q</code>
+                                                    @if (ev.From is { } from && ev.To is { } to)
+                                                    {
+                                                        <div class="text-body-secondary">
+                                                            @CaseService.Time(from) to @CaseService.Time(to)
+                                                            · <a href="@SearchLink(q, from, to, c.Tenant)">run it again</a>
+                                                        </div>
+                                                    }
+                                                </div>
+                                            }
+                                            @if (ev.Results is { } r)
+                                            {
+                                                <details class="mt-1">
+                                                    <summary class="small">@r.Total.ToString("N0", CultureInfo.InvariantCulture) @(r.Total == 1 ? "result" : "results")@(r.More ? $" (first {r.Rows.Count} kept)" : "")</summary>
+                                                    <div class="table-responsive mt-1">
+                                                        <table class="table table-sm dg-log mb-0">
+                                                            <thead><tr>@foreach (var col in r.Columns) { <th>@col</th> }</tr></thead>
+                                                            <tbody>
+                                                                @foreach (var row in r.Rows)
+                                                                {
+                                                                    <tr>@foreach (var v in row) { <td class="text-truncate" style="max-width: 24rem;" title="@v">@v</td> }</tr>
+                                                                }
+                                                            </tbody>
+                                                        </table>
+                                                    </div>
+                                                </details>
+                                            }
+                                            @if (ev.Fields is { Count: > 0 } fields)
+                                            {
+                                                <details class="mt-1">
+                                                    <summary class="small">@fields.Count fields and the raw line</summary>
+                                                    <table class="table table-sm dg-log mt-1 mb-1">
+                                                        <tbody>
+                                                            @foreach (var f in fields.Where(f => f.Count == 2 && f[0] != "raw"))
+                                                            {
+                                                                <tr><th class="text-nowrap" style="width: 1%;">@f[0]</th><td>@f[1]</td></tr>
+                                                            }
+                                                        </tbody>
+                                                    </table>
+                                                    <pre class="dg-log small mb-0">@ev.Raw</pre>
+                                                </details>
+                                            }
+                                        }
+                                    </div>
+                                </li>
+                            }
+                        </ol>
+                    </div>
+                </section>
+            </div>
+
+            <div class="col-xl-4">
+                <section class="dg-panel">
+                    <header><h2>Details</h2></header>
+                    <div class="dg-body">
+                        @if (c.NoticeDue is { } due)
+                        {
+                            var days = (int)Math.Floor((due - DateTimeOffset.UtcNow).TotalDays);
+                            <div class="alert @(days < 0 ? "alert-danger" : days <= 7 ? "alert-warning" : "alert-secondary") small py-2">
+                                @if (c.NoticeRequired == CaseAnswer.Yes)
+                                {
+                                    <span>Notice to affected individuals is required: </span>
+                                }
+                                else
+                                {
+                                    <span>If customer information was accessed or used without authorization, notice is due </span>
+                                }
+                                <strong>@(days < 0 ? $"overdue since {due.UtcDateTime:yyyy-MM-dd}" : $"by {due.UtcDateTime:yyyy-MM-dd} ({days} days)")</strong>,
+                                30 days after becoming aware (Reg S-P).
+                            </div>
+                        }
+                        <form @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                            <div class="mb-2">
+                                <label class="form-label small" for="cTitle">Title</label>
+                                <input id="cTitle" class="form-control form-control-sm" @bind="_edit.Title" maxlength="300" />
+                            </div>
+                            <div class="row g-2 mb-2">
+                                <div class="col-6">
+                                    <label class="form-label small" for="cStatus">Status</label>
+                                    <select id="cStatus" class="form-select form-select-sm" @bind="_edit.Status">
+                                        @foreach (var s in Enum.GetValues<CaseStatus>())
+                                        {
+                                            <option value="@s">@s</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label small" for="cSev">Severity</label>
+                                    <select id="cSev" class="form-select form-select-sm" @bind="_edit.Severity">
+                                        @foreach (var s in Enum.GetValues<AlertSeverity>())
+                                        {
+                                            <option value="@s">@s</option>
+                                        }
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="mb-2">
+                                <label class="form-label small" for="cAware">Became aware (UTC)</label>
+                                <input id="cAware" type="datetime-local" class="form-control form-control-sm" @bind="_edit.AwareAt" />
+                            </div>
+                            <div class="mb-2">
+                                <label class="form-label small" for="cSens">Customer information accessed or used without authorization?</label>
+                                <select id="cSens" class="form-select form-select-sm" @bind="_edit.SensitiveInfo">
+                                    @foreach (var a in Enum.GetValues<CaseAnswer>())
+                                    {
+                                        <option value="@a">@CaseReport.Answer(a)</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="row g-2 mb-2">
+                                <div class="col-6">
+                                    <label class="form-label small" for="cNotice">Notice required?</label>
+                                    <select id="cNotice" class="form-select form-select-sm" @bind="_edit.NoticeRequired">
+                                        @foreach (var a in Enum.GetValues<CaseAnswer>())
+                                        {
+                                            <option value="@a">@CaseReport.Answer(a)</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label small" for="cSent">Notice sent (UTC)</label>
+                                    <input id="cSent" type="datetime-local" class="form-control form-control-sm" @bind="_edit.NoticeSentAt" />
+                                </div>
+                            </div>
+                            <div class="mb-2">
+                                <label class="form-label small" for="cSummary">Summary: what happened, what was affected</label>
+                                <textarea id="cSummary" class="form-control form-control-sm" rows="5" @bind="_edit.Summary"></textarea>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label small" for="cRes">Resolution: cause, what was done, what changed</label>
+                                <textarea id="cRes" class="form-control form-control-sm" rows="4" @bind="_edit.Resolution"></textarea>
+                            </div>
+                            <div class="d-flex gap-2 align-items-center">
+                                <button class="btn btn-sm btn-primary" type="submit">Save</button>
+                                <Status Value="@_outcome" />
+                            </div>
+                        </form>
+                    </div>
+                </section>
+            </div>
+        </div>
+    }
+</AdminOnly>
+
+@code {
+    [Parameter] public int Number { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private sealed class Edit
+    {
+        public string Title { get; set; } = string.Empty;
+        public CaseStatus Status { get; set; }
+        public AlertSeverity Severity { get; set; }
+        public DateTime AwareAt { get; set; }
+        public CaseAnswer SensitiveInfo { get; set; }
+        public CaseAnswer NoticeRequired { get; set; }
+        public DateTime? NoticeSentAt { get; set; }
+        public string? Summary { get; set; }
+        public string? Resolution { get; set; }
+    }
+
+    private UserAccess? _access;
+    private CaseDetail? _case;
+    private Edit _edit = new();
+    private bool _loaded;
+    private string _note = string.Empty;
+    private string? _error;
+    private DreaminGeek.Siem.Web.Components.Widgets.Outcome? _outcome;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _access ??= await Access.GetAsync((await AuthState).User, CancellationToken.None);
+        if (_access?.IsGlobalAdmin != true)
+        {
+            return;
+        }
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _case = await Cases.GetAsync(_access, Number, CancellationToken.None);
+        _loaded = true;
+        if (_case is { } c)
+        {
+            _edit = new Edit
+            {
+                Title = c.Title,
+                Status = c.Status,
+                Severity = c.Severity,
+                AwareAt = Local(c.AwareAt),
+                SensitiveInfo = c.SensitiveInfo,
+                NoticeRequired = c.NoticeRequired,
+                NoticeSentAt = c.NoticeSentAt is { } s ? Local(s) : null,
+                Summary = c.Summary,
+                Resolution = c.Resolution,
+            };
+        }
+    }
+
+    /// <summary>datetime-local inputs show UTC here, to the minute.</summary>
+    private static DateTime Local(DateTimeOffset t)
+    {
+        var u = t.UtcDateTime;
+        return new DateTime(u.Year, u.Month, u.Day, u.Hour, u.Minute, 0, DateTimeKind.Unspecified);
+    }
+
+    private static DateTimeOffset Utc(DateTime t) => new(DateTime.SpecifyKind(t, DateTimeKind.Utc));
+
+    private async Task SaveAsync()
+    {
+        _outcome = null;
+        try
+        {
+            var e = _edit;
+            await Cases.UpdateAsync(_access, Number, new CaseUpdate(e.Title, e.Status, e.Severity, e.Summary, e.Resolution, Utc(e.AwareAt), e.SensitiveInfo,
+                e.NoticeRequired, e.NoticeSentAt is { } s ? Utc(s) : null), CancellationToken.None);
+            await LoadAsync();
+            _outcome = new(true, "Saved.");
+        }
+        catch (AdminException ex)
+        {
+            _outcome = new(false, ex.Message);
+        }
+    }
+
+    private async Task AddNoteAsync()
+    {
+        _error = null;
+        try
+        {
+            await Cases.AddNoteAsync(_access, Number, _note, CancellationToken.None);
+            _note = string.Empty;
+            await LoadAsync();
+        }
+        catch (AdminException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private static string SearchLink(string q, DateTimeOffset from, DateTimeOffset to, string tenant) =>
+        $"search?q={Uri.EscapeDataString(q)}&from={Uri.EscapeDataString(from.UtcDateTime.ToString("O", CultureInfo.InvariantCulture))}" +
+        $"&to={Uri.EscapeDataString(to.UtcDateTime.ToString("O", CultureInfo.InvariantCulture))}&tenant={Uri.EscapeDataString(tenant)}";
+}

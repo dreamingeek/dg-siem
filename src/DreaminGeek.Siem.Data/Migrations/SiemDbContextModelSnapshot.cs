@@ -264,6 +264,43 @@ namespace DreaminGeek.Siem.Data.Migrations
                     b.ToTable("AuditEntries");
                 });
 
+            modelBuilder.Entity("DreaminGeek.Siem.Data.Entities.CaseEntry", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Actor")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Data")
+                        .HasColumnType("jsonb");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CaseId", "At");
+
+                    b.ToTable("CaseEntries");
+                });
+
             modelBuilder.Entity("DreaminGeek.Siem.Data.Entities.CollectorAgent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -447,6 +484,76 @@ namespace DreaminGeek.Siem.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("EnrollmentTokens");
+                });
+
+            modelBuilder.Entity("DreaminGeek.Siem.Data.Entities.IncidentCase", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("AwareAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("NoticeRequired")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("NoticeSentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Number")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Number"));
+
+                    b.Property<DateTimeOffset>("OpenedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("OpenedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("Resolution")
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)");
+
+                    b.Property<int>("SensitiveInfo")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Severity")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Summary")
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Number")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId", "Status");
+
+                    b.ToTable("Cases");
                 });
 
             modelBuilder.Entity("DreaminGeek.Siem.Data.Entities.InstalledPack", b =>
@@ -874,6 +981,17 @@ namespace DreaminGeek.Siem.Data.Migrations
                     b.Navigation("Tenant");
                 });
 
+            modelBuilder.Entity("DreaminGeek.Siem.Data.Entities.CaseEntry", b =>
+                {
+                    b.HasOne("DreaminGeek.Siem.Data.Entities.IncidentCase", "Case")
+                        .WithMany("Entries")
+                        .HasForeignKey("CaseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Case");
+                });
+
             modelBuilder.Entity("DreaminGeek.Siem.Data.Entities.CollectorAgent", b =>
                 {
                     b.HasOne("DreaminGeek.Siem.Data.Entities.Tenant", "Tenant")
@@ -896,6 +1014,17 @@ namespace DreaminGeek.Siem.Data.Migrations
                 });
 
             modelBuilder.Entity("DreaminGeek.Siem.Data.Entities.EnrollmentToken", b =>
+                {
+                    b.HasOne("DreaminGeek.Siem.Data.Entities.Tenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Tenant");
+                });
+
+            modelBuilder.Entity("DreaminGeek.Siem.Data.Entities.IncidentCase", b =>
                 {
                     b.HasOne("DreaminGeek.Siem.Data.Entities.Tenant", "Tenant")
                         .WithMany()
@@ -996,6 +1125,11 @@ namespace DreaminGeek.Siem.Data.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("DreaminGeek.Siem.Data.Entities.IncidentCase", b =>
+                {
+                    b.Navigation("Entries");
                 });
 
             modelBuilder.Entity("DreaminGeek.Siem.Data.Entities.SiemUser", b =>
