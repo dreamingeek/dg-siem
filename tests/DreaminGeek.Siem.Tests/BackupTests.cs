@@ -67,6 +67,34 @@ public sealed class BackupTests
     }
 
     [Fact]
+    public void A_missed_nightly_run_is_caught_up_within_20_hours()
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("America/Chicago");
+        var settings = new BackupSettings(Time: "03:15");
+        var due = new DateTimeOffset(2026, 12, 10, 3, 15, 0, TimeSpan.FromHours(-6));
+        BackupRun Run(DateTimeOffset at) => new(at, at.AddMinutes(2), false, "c", 1, null, null);
+
+        // Last run was the night before; the server was down at 03:15 and came back at 09:00: run now.
+        Assert.Equal(due, BackupService.MissedRun(settings, zone, [Run(due.AddDays(-1))], due.AddHours(5).AddMinutes(45)));
+        // Tonight's ran (or a manual one after it): nothing to catch up.
+        Assert.Null(BackupService.MissedRun(settings, zone, [Run(due.AddSeconds(1))], due.AddHours(5)));
+        Assert.Null(BackupService.MissedRun(settings, zone, [Run(due.AddHours(2))], due.AddHours(5)));
+        // Too long ago (the next one is nearly due), or never backed up: wait for the schedule.
+        Assert.Null(BackupService.MissedRun(settings, zone, [Run(due.AddDays(-1))], due.AddHours(21)));
+        Assert.Null(BackupService.MissedRun(settings, zone, [], due.AddHours(5)));
+        // Just before tonight's time: yesterday's ran, so nothing is missed.
+        Assert.Null(BackupService.MissedRun(settings, zone, [Run(due.AddDays(-1))], due.AddMinutes(-1)));
+    }
+
+    [Fact]
+    public void Schedule_waits_are_never_negative_or_longer_than_an_hour()
+    {
+        Assert.Equal(TimeSpan.Zero, BackupService.Clamp(TimeSpan.FromTicks(-5)));
+        Assert.Equal(TimeSpan.FromMinutes(3), BackupService.Clamp(TimeSpan.FromMinutes(3)));
+        Assert.Equal(TimeSpan.FromHours(1), BackupService.Clamp(TimeSpan.FromHours(20)));
+    }
+
+    [Fact]
     public void Pruning_keeps_the_bases_differentials_need()
     {
         var now = new DateTimeOffset(2026, 11, 12, 9, 0, 0, TimeSpan.Zero);
