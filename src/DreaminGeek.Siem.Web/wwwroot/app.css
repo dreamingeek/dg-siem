@@ -381,7 +381,7 @@ pre.dg-raw { background: var(--dg-ink); border: 1px solid var(--dg-rule); border
 .dg-auth { max-width: calc(24rem + 32px); margin: 0 auto; padding: 12vh 16px 2rem; }
 .dg-auth-logo { display: block; width: 100%; height: auto; margin-bottom: 1.5rem; }
 .dg-auth-or { display: flex; align-items: center; gap: .75rem; }
-.dg-auth-or::before, .dg-auth-or::after { content: ""; flex: 1; border-top: 1px solid var(--bs-border-color); }
+.dg-auth-or::before, .dg-auth-or::after { content: ""; flex: 1; border-top: 1px solid var(--dg-rule); }
 .dg-otp { font-family: var(--dg-mono); font-size: 1.25rem; letter-spacing: 0.2em; text-align: center; }
 .dg-qr { background: #fff; padding: 6px; width: 200px; height: 200px; border-radius: 2px; }
 .dg-qr svg { width: 100%; height: 100%; display: block; }
@@ -458,3 +458,13 @@ fieldset legend.form-label { float: none; font-size: 0.8125rem; }
 /* Offboarding: the irreversible step stands apart. */
 .dg-danger-zone { border-color: var(--bs-danger-border-subtle); }
 .dg-danger-zone > header h2 { color: var(--bs-danger-text-emphasis); }
+
+/* Incident cases: the timeline, newest first. */
+.dg-case-timeline { list-style: none; padding: 0; margin: 0; }
+.dg-case-timeline > li { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr); gap: 1rem; padding: .75rem 0; border-top: 1px solid var(--dg-rule); }
+.dg-case-when { display: flex; flex-direction: column; font-size: .8125rem; overflow-wrap: anywhere; }
+.dg-case-kind { font-size: .75rem; font-weight: 600; color: var(--dg-amber); }
+.dg-case-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.dg-case-change .dg-case-text { color: var(--dg-muted); font-size: .875rem; }
+.dg-add-case { padding: .75rem; margin: .5rem 0; border: 1px solid var(--dg-rule); border-radius: .375rem; background: var(--dg-slate-2); }
+@media (max-width: 575.98px) { .dg-case-timeline > li { grid-template-columns: 1fr; gap: .25rem; } }

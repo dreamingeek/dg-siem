@@ -72,6 +72,7 @@ Before exposing it to the internet, put port 8080 behind a TLS reverse proxy and
 | [Audit log and exports](docs/audit.md) | Who signed in, searched, exported or changed what; CSV/JSON exports for examiners; exporting and deleting a departing client's data |
 | [Search](docs/search.md) | The pipe language and the search page |
 | [Dashboards](docs/dashboards.md) | Panels, starter dashboards |
+| [Incident cases](docs/cases.md) | Incident records: timeline, notes, attached alerts, searches and events, Reg S-P notice dates, printable report |
 | [Alerting](docs/alerting.md) | Scheduled searches, email, AlgaPSA tickets |
 | [Health](docs/health.md) | The health page and quiet-source alerts |
 | [Storage](docs/storage.md) | Retention and the S3 cold tier |

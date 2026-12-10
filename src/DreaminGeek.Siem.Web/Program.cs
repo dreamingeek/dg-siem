@@ -221,6 +221,7 @@ if (!isAdminCommand)
     builder.Services.AddSingleton<DreaminGeek.Siem.Web.Microsoft365.Microsoft365Collector>();
     builder.Services.AddHostedService(sp => sp.GetRequiredService<DreaminGeek.Siem.Web.Microsoft365.Microsoft365Collector>());
     builder.Services.AddSingleton<DreaminGeek.Siem.Web.Microsoft365.Microsoft365Service>();
+    builder.Services.AddSingleton<DreaminGeek.Siem.Web.Cases.CaseService>();
 
     builder.Services.AddRazorComponents()
         .AddInteractiveServerComponents();
@@ -346,6 +347,24 @@ app.MapGet("/admin/tenant-exports/{file}", async (string file, HttpContext conte
     }
     var path = await offboarding.ExportPathAsync(caller, file, context.RequestAborted);
     return path is null ? Results.NotFound() : Results.File(path, "application/zip", file, enableRangeProcessing: true);
+}).RequireAuthorization();
+// An incident case as a printable report (Cases > a case > Report; UI port, global admins only).
+app.MapGet("/cases/{number:int}/report", async (int number, HttpContext context, DreaminGeek.Siem.Web.Security.TenantAccess access,
+    DreaminGeek.Siem.Web.Cases.CaseService cases) =>
+{
+    var caller = await access.GetAsync(context.User, context.RequestAborted);
+    if (caller?.IsGlobalAdmin != true)
+    {
+        return Results.Forbid();
+    }
+    var detail = await cases.ReportAsync(caller, number, context.RequestAborted);
+    if (detail is null)
+    {
+        return Results.NotFound();
+    }
+    context.Response.Headers.CacheControl = "no-store";
+    context.Response.Headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'";
+    return Results.Content(DreaminGeek.Siem.Web.Cases.CaseReport.Html(detail, DateTimeOffset.UtcNow), "text/html; charset=utf-8");
 }).RequireAuthorization();
 app.MapAgentApi();
 DreaminGeek.Siem.Web.Search.SearchEndpoints.MapSearchApi(app);

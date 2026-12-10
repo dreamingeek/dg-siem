@@ -1,0 +1,202 @@
+@page "/cases"
+@rendermode InteractiveServer
+@using System.Globalization
+@using DreaminGeek.Siem.Data.Entities
+@using DreaminGeek.Siem.Web.Admin
+@using DreaminGeek.Siem.Web.Agents
+@using DreaminGeek.Siem.Web.Alerts
+@using DreaminGeek.Siem.Web.Cases
+@using DreaminGeek.Siem.Web.Security
+@inject CaseService Cases
+@inject AdminService Admin
+@inject TenantAccess Access
+@inject NavigationManager Nav
+
+<PageTitle>Cases · DG SIEM</PageTitle>
+
+<div class="dg-page-head">
+    <h1>Cases</h1>
+    <p>Security incidents at your clients, from detection to close: what happened, what was done, the evidence, and whether anyone had to be told.</p>
+</div>
+
+<AdminOnly Access="_access">
+    <section class="dg-panel mb-3">
+        <header><h2>Open a case</h2></header>
+        <div class="dg-body">
+            <form @onsubmit="OpenAsync" @onsubmit:preventDefault>
+                <div class="row g-2 mb-2">
+                    <div class="col-sm-3">
+                        <label class="form-label small" for="ncTenant">Client</label>
+                        <select id="ncTenant" class="form-select form-select-sm" @bind="_tenant">
+                            <option value="">Choose…</option>
+                            @foreach (var t in _tenants)
+                            {
+                                <option value="@t.Slug">@t.Slug · @t.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-sm-5">
+                        <label class="form-label small" for="ncTitle">Title</label>
+                        <input id="ncTitle" class="form-control form-control-sm" @bind="_title" @bind:event="oninput" maxlength="300" placeholder="e.g. Mailbox takeover: bwong" />
+                    </div>
+                    <div class="col-sm-2">
+                        <label class="form-label small" for="ncSev">Severity</label>
+                        <select id="ncSev" class="form-select form-select-sm" @bind="_severity">
+                            @foreach (var s in Enum.GetValues<AlertSeverity>())
+                            {
+                                <option value="@s">@s</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-sm-2">
+                        <label class="form-label small" for="ncAware">Became aware (UTC)</label>
+                        <input id="ncAware" type="datetime-local" class="form-control form-control-sm" @bind="_aware" />
+                    </div>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small" for="ncSummary">What's known so far (optional)</label>
+                    <textarea id="ncSummary" class="form-control form-control-sm" rows="2" @bind="_summary"></textarea>
+                </div>
+                <div class="d-flex gap-2 align-items-center">
+                    <button class="btn btn-sm btn-primary" type="submit" disabled="@(string.IsNullOrEmpty(_tenant) || string.IsNullOrWhiteSpace(_title))">Open case</button>
+                    <Status Value="@_outcome" />
+                    <span class="small text-body-secondary">You can also add an alert, a search or an event to a case from where you find it.</span>
+                </div>
+            </form>
+        </div>
+    </section>
+
+    <section class="dg-panel">
+        <header class="d-flex align-items-center gap-3 flex-wrap">
+            <h2 class="me-auto">@(_showClosed ? "All cases" : "Open cases")</h2>
+            <select class="form-select form-select-sm" style="width: auto;" aria-label="Client" value="@_filterTenant" @onchange="FilterTenantAsync">
+                <option value="">All clients</option>
+                @foreach (var t in _tenants)
+                {
+                    <option value="@t.Slug">@t.Slug</option>
+                }
+            </select>
+            <div class="form-check mb-0">
+                <input id="showClosed" class="form-check-input" type="checkbox" checked="@_showClosed" @onchange="ToggleClosedAsync" />
+                <label class="form-check-label small" for="showClosed">Show closed</label>
+            </div>
+        </header>
+        <div class="table-responsive">
+            <table class="table mb-0">
+                <thead><tr><th class="num">Case</th><th>Title</th><th>Client</th><th>Severity</th><th>Status</th><th>Notification</th><th>Updated</th></tr></thead>
+                <tbody>
+                    @foreach (var c in _rows)
+                    {
+                        <tr>
+                            <td class="num"><a href="@($"cases/{c.Number}")">@c.Number</a></td>
+                            <td><a href="@($"cases/{c.Number}")">@c.Title</a></td>
+                            <td>@c.Tenant</td>
+                            <td><span class="@AlertUi.SeverityClass(c.Severity)">@c.Severity</span></td>
+                            <td>@c.Status</td>
+                            <td class="small">@Notice(c)</td>
+                            <td class="text-nowrap" title="@CaseService.Time(c.UpdatedAt)">@AgentHealth.Ago(c.UpdatedAt)</td>
+                        </tr>
+                    }
+                    @if (_rows.Count == 0 && _loaded)
+                    {
+                        <tr><td colspan="7" class="text-body-secondary">@(_showClosed ? "No cases yet." : "No open cases.")</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+</AdminOnly>
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private UserAccess? _access;
+    private IReadOnlyList<TenantSummary> _tenants = [];
+    private IReadOnlyList<CaseRow> _rows = [];
+    private bool _loaded;
+    private bool _showClosed;
+    private string _filterTenant = string.Empty;
+    private string _tenant = string.Empty;
+    private string _title = string.Empty;
+    private string _summary = string.Empty;
+    private AlertSeverity _severity = AlertSeverity.Medium;
+    private DateTime _aware = Now();
+    private DreaminGeek.Siem.Web.Components.Widgets.Outcome? _outcome;
+
+    private static DateTime Now()
+    {
+        var n = DateTime.UtcNow;
+        return new DateTime(n.Year, n.Month, n.Day, n.Hour, n.Minute, 0, DateTimeKind.Unspecified);
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _access = await Access.GetAsync((await AuthState).User, CancellationToken.None);
+        if (_access?.IsGlobalAdmin != true)
+        {
+            return;
+        }
+        _tenants = await Admin.ListTenantsAsync(_access, CancellationToken.None);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _rows = await Cases.ListAsync(_access, _showClosed, _filterTenant, CancellationToken.None);
+        _loaded = true;
+    }
+
+    private async Task ToggleClosedAsync(ChangeEventArgs e)
+    {
+        _showClosed = e.Value is true;
+        await LoadAsync();
+    }
+
+    private async Task FilterTenantAsync(ChangeEventArgs e)
+    {
+        _filterTenant = e.Value?.ToString() ?? string.Empty;
+        await LoadAsync();
+    }
+
+    private async Task OpenAsync()
+    {
+        try
+        {
+            var number = await Cases.CreateAsync(_access, _tenant, _title, _severity, _summary,
+                new DateTimeOffset(DateTime.SpecifyKind(_aware, DateTimeKind.Utc)), CancellationToken.None);
+            Nav.NavigateTo($"cases/{number}");
+        }
+        catch (AdminException ex)
+        {
+            _outcome = new(false, ex.Message);
+        }
+    }
+
+    internal static RenderFragment Notice(CaseRow c) => Notice(c.NoticeRequired, c.NoticeSentAt, c.NoticeDue);
+
+    internal static RenderFragment Notice(CaseAnswer required, DateTimeOffset? sent, DateTimeOffset? due) => builder =>
+    {
+        if (sent is { } s)
+        {
+            builder.AddContent(0, $"Sent {s.UtcDateTime:yyyy-MM-dd}");
+            return;
+        }
+        if (required == CaseAnswer.No)
+        {
+            builder.AddContent(0, "Not required");
+            return;
+        }
+        if (due is not { } d)
+        {
+            return;
+        }
+        var days = (int)Math.Floor((d - DateTimeOffset.UtcNow).TotalDays);
+        builder.OpenElement(0, "span");
+        builder.AddAttribute(1, "class", days < 0 ? "dg-status-bad" : days <= 7 ? "dg-status-warn" : "");
+        builder.AddAttribute(2, "title", $"30 days after becoming aware, if notice turns out to be required");
+        builder.AddContent(3, (required == CaseAnswer.Yes ? "Required: " : "Undecided: ")
+            + (days < 0 ? $"overdue since {d.UtcDateTime:yyyy-MM-dd}" : days == 0 ? "due today" : $"due by {d.UtcDateTime:yyyy-MM-dd} ({days} days)"));
+        builder.CloseElement();
+    };
+}

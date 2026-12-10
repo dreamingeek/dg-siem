@@ -73,7 +73,13 @@
                                         <dl class="dg-facts">
                                             <dt>Window</dt>
                                             <dd>@f.WindowStart.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) to @f.WindowEnd.UtcDateTime.ToString("HH:mm", CultureInfo.InvariantCulture) UTC
-                                                · <a href="@SearchLink(f)">@(f.RuleQuery.Length == 0 ? "open Health" : "open the search")</a></dd>
+                                                · <a href="@SearchLink(f)">@(f.RuleQuery.Length == 0 ? "open Health" : "open the search")</a>
+                                                · <button type="button" class="btn btn-link p-0 align-baseline" style="font-size: inherit" @onclick="() => _caseFor = f.Id">Add to a case</button>
+                                                @if (_added.TryGetValue(f.Id, out var number))
+                                                {
+                                                    <span class="text-success">Added to <a href="@($"cases/{number}")">case @number</a>.</span>
+                                                }
+                                            </dd>
                                             @foreach (var a in f.Actions)
                                             {
                                                 <dt>@(a.Action == "email" ? "Email" : a.Action == "ticket" ? "Ticket" : a.Action)</dt>
@@ -85,6 +91,11 @@
                                                 <dd>None: this alert only records history.</dd>
                                             }
                                         </dl>
+                                        @if (_caseFor == f.Id)
+                                        {
+                                            <AddToCase Access="_access" Tenant="@f.Tenant" FiringId="f.Id" SuggestedTitle="@f.Title" Severity="f.Severity"
+                                                       OnAdded="n => { _added[f.Id] = n; _caseFor = null; }" OnClose="() => _caseFor = null" />
+                                        }
                                         @if (f.Rows.Count > 0)
                                         {
                                             <div class="table-responsive">
@@ -131,6 +142,8 @@
     private readonly HashSet<Guid> _open = [];
     private string? _ruleName;
     private bool _loaded;
+    private Guid? _caseFor;
+    private readonly Dictionary<Guid, int> _added = [];
 
     protected override async Task OnParametersSetAsync()
     {

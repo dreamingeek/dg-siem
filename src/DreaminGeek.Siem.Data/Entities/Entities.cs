@@ -339,3 +339,80 @@ public sealed class Microsoft365Connection
     public long EventsCollected { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
+
+public enum CaseStatus
+{
+    Open = 0,
+    Investigating = 1,
+    Contained = 2,
+    Closed = 3,
+}
+
+/// <summary>A yes/no question that may not be answered yet.</summary>
+public enum CaseAnswer
+{
+    Unknown = 0,
+    No = 1,
+    Yes = 2,
+}
+
+/// <summary>
+/// An incident case: one security incident at one client, from detection to close, with its timeline of notes,
+/// changes and the evidence attached to it (alerts, searches with their results, single events). Kept for the
+/// client's records, e.g. under SEC Regulation S-P's incident response and notification rules.
+/// </summary>
+public sealed class IncidentCase
+{
+    public Guid Id { get; set; }
+    /// <summary>The case number people use ("case 12"), assigned by the database.</summary>
+    public int Number { get; set; }
+    public Guid TenantId { get; set; }
+    public Tenant Tenant { get; set; } = null!;
+    public required string Title { get; set; }
+    public CaseStatus Status { get; set; }
+    public AlertSeverity Severity { get; set; } = AlertSeverity.Medium;
+    /// <summary>What happened, what was affected, as it's understood.</summary>
+    public string? Summary { get; set; }
+    /// <summary>How it ended: cause, what was done, what changed.</summary>
+    public string? Resolution { get; set; }
+    /// <summary>When the incident was detected or reported: the clock for notification deadlines starts here.</summary>
+    public DateTimeOffset AwareAt { get; set; } = DateTimeOffset.UtcNow;
+    /// <summary>Whether customer information was (or may have been) accessed or used without authorization.</summary>
+    public CaseAnswer SensitiveInfo { get; set; }
+    /// <summary>Whether affected individuals must be notified.</summary>
+    public CaseAnswer NoticeRequired { get; set; }
+    public DateTimeOffset? NoticeSentAt { get; set; }
+    public required string OpenedBy { get; set; }
+    public DateTimeOffset OpenedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? ClosedAt { get; set; }
+    public List<CaseEntry> Entries { get; } = [];
+}
+
+public enum CaseEntryKind
+{
+    Note = 0,
+    /// <summary>A field changed, e.g. status Open → Contained.</summary>
+    Change = 1,
+    /// <summary>An alert that fired, with its first results.</summary>
+    Alert = 2,
+    /// <summary>A search, its time range and a snapshot of its results.</summary>
+    Search = 3,
+    /// <summary>One event, all its fields and the raw line.</summary>
+    Event = 4,
+}
+
+/// <summary>One entry on a case's timeline. Entries are only ever added.</summary>
+public sealed class CaseEntry
+{
+    public long Id { get; set; }
+    public Guid CaseId { get; set; }
+    public IncidentCase Case { get; set; } = null!;
+    public DateTimeOffset At { get; set; } = DateTimeOffset.UtcNow;
+    public required string Actor { get; set; }
+    public CaseEntryKind Kind { get; set; }
+    /// <summary>The note, the change ("Status: Open → Contained"), or the attachment's title.</summary>
+    public required string Text { get; set; }
+    /// <summary>For attachments: the evidence as JSON (see <c>CaseEvidence</c> in the web project).</summary>
+    public string? Data { get; set; }
+}

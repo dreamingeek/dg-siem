@@ -224,6 +224,28 @@ public sealed partial class TenantOffboarding(
             Config = JsonDocument.Parse(string.IsNullOrEmpty(a.ConfigJson) ? "{}" : a.ConfigJson).RootElement,
         }), Indented);
         manifest.Add(await WriteTextAsync(zip, "agents.json", json, agents.Count));
+
+        // Incident cases with their whole timeline and evidence, and each as a readable report.
+        var cases = await db.Cases.AsNoTracking().Where(c => c.TenantId == tenant.Id).OrderBy(c => c.Number).ToListAsync();
+        var caseEntries = await db.CaseEntries.AsNoTracking().Where(e => e.Case.TenantId == tenant.Id).OrderBy(e => e.At).ThenBy(e => e.Id).ToListAsync();
+        json = JsonSerializer.Serialize(cases.Select(c => new
+        {
+            c.Number, c.Title, Status = c.Status.ToString(), Severity = c.Severity.ToString(), c.Summary, c.Resolution, c.AwareAt,
+            SensitiveInfo = c.SensitiveInfo.ToString(), NoticeRequired = c.NoticeRequired.ToString(), c.NoticeSentAt, c.OpenedBy, c.OpenedAt, c.ClosedAt,
+            Timeline = caseEntries.Where(e => e.CaseId == c.Id).Select(e => new
+            {
+                e.At, e.Actor, Kind = e.Kind.ToString(), e.Text,
+                Evidence = e.Data is null ? (JsonElement?)null : JsonDocument.Parse(e.Data).RootElement,
+            }),
+        }), Indented);
+        manifest.Add(await WriteTextAsync(zip, "cases.json", json, cases.Count));
+        foreach (var c in cases)
+        {
+            var detail = new Cases.CaseDetail(c.Id, c.Number, slug, tenant.Name, c.Title, c.Status, c.Severity, c.Summary, c.Resolution, c.AwareAt,
+                c.SensitiveInfo, c.NoticeRequired, c.NoticeSentAt, c.OpenedBy, c.OpenedAt, c.UpdatedAt, c.ClosedAt,
+                caseEntries.Where(e => e.CaseId == c.Id).Select(e => new Cases.CaseEntryView(e.Id, e.At, e.Actor, e.Kind, e.Text, Cases.CaseService.ReadEvidence(e.Data))).ToList());
+            manifest.Add(await WriteTextAsync(zip, $"cases/case-{c.Number}.html", Cases.CaseReport.Html(detail, DateTimeOffset.UtcNow), 1));
+        }
         return manifest;
     }
 
@@ -251,6 +273,7 @@ public sealed partial class TenantOffboarding(
             alert-history.csv Every alert that fired for this tenant (DG SIEM keeps 180 days), with its first matching results.
             audit-log.csv     DG SIEM's audit log entries involving this tenant: sign-ins, searches, exports and changes.
             agents.json       The tenant's collectors and their input settings.
+            cases.json        Incident cases: their details, timeline and attached evidence. cases/ has each as a printable report.
 
             Files (the SHA-256 lets you check a copy hasn't changed):
             {string.Join(Environment.NewLine, manifest.Select(m => "  " + m))}

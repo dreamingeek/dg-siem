@@ -77,7 +77,7 @@
             <div class="dg-body">
                 <p class="small">
                     One zip with every event (JSON lines, including the original log lines), every metric sample, the alert history, the audit log entries
-                    about this tenant, and its agents' settings, plus a README with a SHA-256 of each file. It's written on the server under the backup folder
+                    about this tenant, its agents' settings and its incident cases (with a printable report of each), plus a README with a SHA-256 of each file. It's written on the server under the backup folder
                     (<code>exports/</code>); large tenants take a while.
                 </p>
                 <div class="d-flex gap-3 align-items-center mb-2">
@@ -123,7 +123,7 @@
             <div class="dg-body">
                 <p class="small">
                     Deletes everything above from DG SIEM: the stored events and metrics, the agents (they can't send again), who has access, the alerts just for
-                    this tenant and their history, drop rules and packs, and the tenant itself. User accounts and the audit log are kept. This can't be undone,
+                    this tenant and their history, drop rules and packs, Microsoft 365 connections, incident cases, and the tenant itself. User accounts and the audit log are kept. This can't be undone,
                     except by restoring a backup.
                 </p>
                 <form class="row g-2 align-items-end" @onsubmit="DeleteAsync" @onsubmit:preventDefault autocomplete="off">
