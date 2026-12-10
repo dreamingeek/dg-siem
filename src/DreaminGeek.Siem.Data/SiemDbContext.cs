@@ -22,6 +22,7 @@ public sealed class SiemDbContext(DbContextOptions<SiemDbContext> options)
     public DbSet<InstalledPack> InstalledPacks => Set<InstalledPack>();
     public DbSet<TenantPack> TenantPacks => Set<TenantPack>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
+    public DbSet<Microsoft365Connection> Microsoft365Connections => Set<Microsoft365Connection>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -102,6 +103,17 @@ public sealed class SiemDbContext(DbContextOptions<SiemDbContext> options)
             e.HasKey(p => new { p.TenantId, p.PackId });
             e.Property(p => p.PackId).HasMaxLength(64);
             e.HasOne(p => p.Tenant).WithMany().HasForeignKey(p => p.TenantId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<Microsoft365Connection>(e =>
+        {
+            e.HasIndex(c => new { c.TenantId, c.DirectoryId }).IsUnique();
+            e.Property(c => c.DirectoryId).HasMaxLength(64);
+            e.Property(c => c.Name).HasMaxLength(200);
+            e.Property(c => c.Cloud).HasMaxLength(16);
+            e.Property(c => c.ClientId).HasMaxLength(64);
+            e.Property(c => c.ClientSecret).HasMaxLength(2000);
+            e.Property(c => c.LastError).HasMaxLength(2000);
+            e.HasOne(c => c.Tenant).WithMany().HasForeignKey(c => c.TenantId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

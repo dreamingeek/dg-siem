@@ -215,6 +215,12 @@ if (!isAdminCommand)
     builder.Services.AddSingleton<DreaminGeek.Siem.Web.Integrations.IntegrationService>();
     builder.Services.Configure<DreaminGeek.Siem.Web.Admin.OffboardingOptions>(builder.Configuration.GetSection(DreaminGeek.Siem.Web.Admin.OffboardingOptions.SectionName));
     builder.Services.AddSingleton<DreaminGeek.Siem.Web.Admin.TenantOffboarding>();
+    // Microsoft 365 / Entra ID audit logs, polled from the Management Activity API per tenant (docs/microsoft365.md).
+    builder.Services.Configure<DreaminGeek.Siem.Web.Microsoft365.Microsoft365Options>(builder.Configuration.GetSection(DreaminGeek.Siem.Web.Microsoft365.Microsoft365Options.SectionName));
+    builder.Services.AddHttpClient(DreaminGeek.Siem.Web.Microsoft365.Microsoft365Collector.HttpClientName, http => http.Timeout = TimeSpan.FromMinutes(2));
+    builder.Services.AddSingleton<DreaminGeek.Siem.Web.Microsoft365.Microsoft365Collector>();
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<DreaminGeek.Siem.Web.Microsoft365.Microsoft365Collector>());
+    builder.Services.AddSingleton<DreaminGeek.Siem.Web.Microsoft365.Microsoft365Service>();
 
     builder.Services.AddRazorComponents()
         .AddInteractiveServerComponents();
