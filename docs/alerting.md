@@ -1,10 +1,10 @@
 # Alerting
 
-An alert is a search that runs on a schedule. When it matches, DG SIEM emails the people you list and/or opens a ticket in AlgaPSA under the tenant's client. Alerts are managed by global admins under **Alerts**; where they're delivered is set under **Administration → Notifications**.
+An alert is a search that runs on a schedule. When it matches, DG SIEM emails the people you list and/or opens a ticket in AlgaPSA under the tenant's client. Alerts are managed by global admins under **Alerts**; where they're delivered is set under **Settings → Notifications**.
 
 ## Set up delivery first
 
-**Administration → Notifications**
+**Settings → Notifications**
 
 - **General**: the address people use to reach DG SIEM (for the links in emails and tickets), and the time zone that schedules like "daily at 8:00" and alert times use.
 - **Email**: your SMTP relay. Username and password are optional for relays that allow this server by IP. Use **Send test** to check it.

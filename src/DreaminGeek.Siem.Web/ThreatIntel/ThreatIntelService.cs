@@ -13,7 +13,7 @@ public sealed record ThreatFeedStatus(
     int Entries, DateTimeOffset? Downloaded, DateTimeOffset? LastAttempt, string? Error, TimeSpan Interval);
 
 /// <summary>
-/// Threat intel (Administration &gt; Threat intel, when switched on under Features): downloads the enabled feeds on
+/// Threat intel (Enrichment &gt; Threat intel, when switched on under Features): downloads the enabled feeds on
 /// their schedules, keeps a copy of each on disk so a restart doesn't wait for downloads, and hands the ingest
 /// enricher one index of everything (your own list first). Switched off, it downloads nothing and events aren't marked.
 /// </summary>

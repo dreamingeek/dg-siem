@@ -468,3 +468,20 @@ fieldset legend.form-label { float: none; font-size: 0.8125rem; }
 .dg-case-change .dg-case-text { color: var(--dg-muted); font-size: .875rem; }
 .dg-add-case { padding: .75rem; margin: .5rem 0; border: 1px solid var(--dg-rule); border-radius: .375rem; background: var(--dg-slate-2); }
 @media (max-width: 575.98px) { .dg-case-timeline > li { grid-template-columns: 1fr; gap: .25rem; } }
+
+/* Menu badges: things that need attention (failing health checks, case notices due, Microsoft 365 problems). */
+.dg-nav a { position: relative; }
+.dg-nav-badge {
+  margin-left: auto; min-width: 1.25rem; padding: 0 0.375rem; border-radius: 999px;
+  background: var(--dg-sev-error); color: #fff; font-size: 0.6875rem; font-weight: 600; line-height: 1.125rem; text-align: center;
+}
+/* Tabs between the pages that share a menu entry. */
+.dg-tabs { display: flex; gap: 0.25rem; margin: -0.25rem 0 1rem; border-bottom: 1px solid var(--dg-rule); overflow-x: auto; }
+.dg-tabs a { padding: 0.375rem 0.75rem; color: var(--dg-muted); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+.dg-tabs a:hover { color: var(--dg-text); }
+.dg-tabs a.active { color: var(--bs-emphasis-color); border-bottom-color: var(--dg-amber); }
+@media (max-width: 991.98px) {
+  /* The narrow rail has no room for headings: a rule between groups instead, and the badge as a corner dot. */
+  .dg-nav .dg-nav-group { display: block; height: 0; margin: 0.375rem 0.5rem; border-top: 1px solid var(--dg-rule); overflow: hidden; }
+  .dg-nav-badge { position: absolute; top: 0.125rem; right: 0.25rem; min-width: 0.875rem; padding: 0 0.2rem; font-size: 0.5625rem; line-height: 0.875rem; }
+}

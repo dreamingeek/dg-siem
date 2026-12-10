@@ -8,7 +8,7 @@ description: SIP brute force and extension scanning, registrations, trunk failur
 
 setup:
   steps:
-    - Install an agent on the PBX, for the tenant it belongs to (**Administration → Agents → Enroll an agent**). The PBX must be able to reach the server's agent port.
+    - Install an agent on the PBX, for the tenant it belongs to (**Agents → Enroll an agent**). The PBX must be able to reach the server's agent port.
     - "**FreePBX / Asterisk:** on the Agents page, add a File input: `{ \"type\": \"File\", \"paths\": [\"/var/log/asterisk/full\"], \"app\": \"asterisk\", \"multiline\": \"Pattern\", \"multilineStart\": \"^\\\\[\\\\d{4}-\" }`. If the agent can't read it: `usermod -aG asterisk dg-siem-agent && systemctl restart dg-siem-agent`. For Asterisk's security events too, add the `security` level to `full` in **Settings → Asterisk Logfile Settings**."
     - "**FusionPBX / FS PBX / FreeSWITCH:** add a File input: `{ \"type\": \"File\", \"paths\": [\"/var/log/freeswitch/freeswitch.log\"], \"app\": \"freeswitch\", \"multiline\": \"Pattern\", \"multilineStart\": \"^([0-9a-f-]{36} )?\\\\d{4}-\\\\d\\\\d-\\\\d\\\\d \" }`. FreeSWITCH runs as `www-data`: `usermod -aG www-data dg-siem-agent && systemctl restart dg-siem-agent`."
     - "FusionPBX logs at DEBUG: add a drop rule for dataset `freeswitch.log`, field `log.level`, equals `debug`. More in docs/phones.md."

@@ -26,7 +26,7 @@ Entra ID sign-ins in this feed are interactive sign-ins as the unified audit log
 
 ### 2. In DG SIEM
 
-1. Open **Administration → Microsoft 365**.
+1. Open **Microsoft 365**.
 2. Choose the tenant and name the organization (for example its primary domain). Enter the directory ID, application ID, secret and its expiry date.
 3. Pick what to collect, then click **Test sign-in**. If something is wrong, the message says what to fix: a wrong or expired secret, a missing permission or consent, or a wrong ID.
 4. Click **Add and collect**.

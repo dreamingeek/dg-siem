@@ -1,0 +1,27 @@
+@page "/admin/sso"
+@rendermode InteractiveServer
+@using DreaminGeek.Siem.Web.Security
+@inject TenantAccess Access
+
+<PageTitle>Single sign-on · DG SIEM</PageTitle>
+
+<SectionTabs Group="settings" />
+
+<div class="dg-page-head">
+    <h1>Single sign-on</h1>
+    <p>Sign in to DG SIEM with Authentik or another OpenID Connect provider. Each person's account is linked under <a href="admin/users">Users</a>.</p>
+</div>
+
+<AdminOnly Access="_access">
+    <SsoSettingsPanel Access="_access" />
+</AdminOnly>
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private UserAccess? _access;
+
+    protected override async Task OnInitializedAsync() =>
+        _access = await Access.GetAsync((await AuthState).User, CancellationToken.None);
+}

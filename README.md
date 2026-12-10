@@ -53,8 +53,8 @@ docker compose exec dg-siem-server dotnet dg-siem-server.dll user add you@exampl
 
 Open `http://<server>:8080`, sign in, and set up two-factor sign-in from your account page (top right). Then:
 
-1. **Administration → Tenants:** add a tenant for each client or site.
-2. **Administration → Agents → Enroll an agent:** copy the install command and run it on a Linux machine (or in PowerShell on Windows) at the site.
+1. **Tenants:** add a tenant for each client or site.
+2. **Agents → Enroll an agent:** copy the install command and run it on a Linux machine (or in PowerShell on Windows) at the site.
 3. Point your firewalls, switches and servers at the agent's syslog port, or give it log files to tail. Logs appear under **Search** within seconds.
 
 Before exposing it to the internet, put port 8080 behind a TLS reverse proxy and forward port 8443 as raw TCP; see [Running it safely](SECURITY.md#running-it-safely).

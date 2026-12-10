@@ -32,7 +32,7 @@ org="*Hetzner*" | stats dc(src) by dataset
 
 ## Database source
 
-**Administration → GeoIP**:
+**Enrichment → GeoIP**:
 
 - **DB-IP Lite** (default): free, no account, updated monthly (checked every 6 hours; the new month's file appears in its first days). Its CC BY 4.0 license requires a credit, which DG SIEM shows on the GeoIP page and map panels.
 - **MaxMind GeoLite2**: create a free account at maxmind.com, make a license key, and enter the account ID and key. Updated weekly.

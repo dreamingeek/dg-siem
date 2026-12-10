@@ -14,7 +14,7 @@ namespace DreaminGeek.Siem.Web.Security;
 
 /// <summary>
 /// Single sign-on through an OpenID Connect provider (Authentik, or any other). Accounts are still added in
-/// Administration &gt; Users: nobody gets in just by having an account at the provider. Each person links their
+/// Users: nobody gets in just by having an account at the provider. Each person links their
 /// provider account once from their account page; after that the provider's account ID identifies them. An email
 /// the provider marks as verified links on first sign-in by itself. The provider does the second factor, so a
 /// single sign-on session counts as two-factor done.
@@ -165,7 +165,7 @@ public sealed class SsoService(SettingsStore settings, TenantAccess access, IOpt
         oidcCache.TryRemove(Sso.Scheme); // the next sign-in builds its options from these settings
     }
 
-    /// <summary>The public URL from Administration &gt; Notifications, used for the redirect URI.</summary>
+    /// <summary>The public URL from Settings &gt; Notifications, used for the redirect URI.</summary>
     public async Task<string?> PublicUrlAsync(CancellationToken ct) => (await settings.GetGeneralAsync(ct)).PublicUrl;
 
     /// <param name="s">A null client secret keeps the saved one.</param>

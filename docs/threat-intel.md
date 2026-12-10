@@ -2,11 +2,11 @@
 
 Threat intel marks every event to or from an address on a list of known-bad addresses (botnet controllers, criminal networks, your own list) as it arrives, so you can search for those events and alert on them.
 
-It's **off by default**. Turn it on under **Administration → Features**. While it's off, DG SIEM downloads nothing, marks nothing, and the Threat intel page and its ready-made alerts are hidden. Turning it off later stops both; events marked earlier keep their marks.
+It's **off by default**. Turn it on under **Settings → Features**. While it's off, DG SIEM downloads nothing, marks nothing, and the Threat intel page and its ready-made alerts are hidden. Turning it off later stops both; events marked earlier keep their marks.
 
 ## Feeds
 
-**Administration → Threat intel** lists the feeds. Each install downloads them straight from their publishers, on the schedule below, under the publisher's terms; DG SIEM doesn't redistribute any list. Read the terms (linked on the page) before using a feed for clients.
+**Enrichment → Threat intel** lists the feeds. Each install downloads them straight from their publishers, on the schedule below, under the publisher's terms; DG SIEM doesn't redistribute any list. Read the terms (linked on the page) before using a feed for clients.
 
 | Feed | What's on it | Updated | On at first |
 |---|---|---|---|

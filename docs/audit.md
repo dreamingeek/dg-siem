@@ -2,7 +2,7 @@
 
 ## Audit log
 
-**Administration → Audit log** records who did what in DG SIEM. Only global admins can see it.
+**Audit log** records who did what in DG SIEM. Only global admins can see it.
 
 | What | Recorded as |
 |---|---|
@@ -47,7 +47,7 @@ GET /api/v1/export/audit?from=-30d&to=now&actor=&action=&tenant=&text=&format=cs
 
 ## Client offboarding
 
-When a client leaves, **Administration → Tenants → Export or delete…** shows what DG SIEM holds for them and does two things:
+When a client leaves, **Tenants → Export or delete…** shows what DG SIEM holds for them and does two things:
 
 1. **Export.** Creates one zip on the server in the `exports/` folder of `DGSIEM_BACKUP_DIR` (the init container creates it; set `Offboarding__Directory` to put it elsewhere), with:
    - `events.jsonl`: every stored event, all fields, including the original line;

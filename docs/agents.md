@@ -112,9 +112,9 @@ Agents also take metrics and OpenTelemetry:
 
 ## Managing agents
 
-Upload agent versions on **Administration → Agent updates**. New machines then install with one command from **Enroll an agent**, and agents from 0.4.0 on update themselves when a newer version is uploaded. See [agent-updates.md](agent-updates.md).
+Upload agent versions on **Agents → Agent updates**. New machines then install with one command from **Enroll an agent**, and agents from 0.4.0 on update themselves when a newer version is uploaded. See [agent-updates.md](agent-updates.md).
 
-Everything below is also in the UI under **Administration** (global admins only): Agents (enroll with a copy-paste install command, edit inputs, revoke), Tenants, Users and Drop rules. Set `Server__AgentPublicUrl` (e.g. `https://siem-agents.example.com:9443`) so the install command uses the address your sites reach.
+Everything below is also in the UI (global admins only): **Agents** (enroll with a copy-paste install command, edit inputs, revoke), **Tenants**, **Users** and **Drop rules**. Set `Server__AgentPublicUrl` (e.g. `https://siem-agents.example.com:9443`) so the install command uses the address your sites reach.
 
 ```bash
 dg-siem-server agent list                       # name, version, cert expiry, last seen

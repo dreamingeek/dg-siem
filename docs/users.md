@@ -18,13 +18,13 @@ Global admins see every tenant; everyone else sees only tenants they've been gra
 
 Taking access away (removing admin rights, a tenant or the account, or changing a role) signs that person out of every browser within a minute, open tabs included; they sign in again with what they have left.
 
-**Two-factor sign-in.** Click your email (top right) to open your account page: set up an authenticator app (Microsoft/Google Authenticator, Bitwarden, 1Password…) by QR code, save the 10 recovery codes, and change your password. Signing in then asks for the 6-digit code after the password, with an option to skip it on that browser for 14 days. Admins see who has it on under **Administration → Users**, can reset it for a lost phone, and can require it for everyone; users without it are sent to set it up before they can do anything else.
+**Two-factor sign-in.** Click your email (top right) to open your account page: set up an authenticator app (Microsoft/Google Authenticator, Bitwarden, 1Password…) by QR code, save the 10 recovery codes, and change your password. Signing in then asks for the 6-digit code after the password, with an option to skip it on that browser for 14 days. Admins see who has it on under **Users**, can reset it for a lost phone, and can require it for everyone; users without it are sent to set it up before they can do anything else.
 
 ## Single sign-on (Authentik)
 
 Sign in through Authentik, or any other OpenID Connect provider, instead of a password and authenticator code. The provider asks for the second factor, so a single sign-on session counts as two-factor done, even when two-factor is required for everyone.
 
-Accounts are still added in **Administration → Users**: nobody gets in just by having an account at the provider. Each person links their provider account once, and from then on the provider's account ID identifies them.
+Accounts are still added in **Users**: nobody gets in just by having an account at the provider. Each person links their provider account once, and from then on the provider's account ID identifies them.
 
 **In Authentik:**
 
@@ -35,8 +35,8 @@ Accounts are still added in **Administration → Users**: nobody gets in just by
 
 **In DG SIEM:**
 
-1. Behind a reverse proxy, set the **public URL** first (Administration → Notifications, e.g. `https://dg-siem.example.com`). DG SIEM sends people back to that address; without it, the redirect URI would say `http://` and the provider would refuse it.
-2. On **Administration → Users → Single sign-on**, paste the issuer, client ID and secret, name the button (e.g. *DG Auth*) and turn it on. Saving checks that this server can read the provider's settings, so you'll see straight away if the address is wrong or the server can't reach it.
+1. Behind a reverse proxy, set the **public URL** first (Settings → Notifications, e.g. `https://dg-siem.example.com`). DG SIEM sends people back to that address; without it, the redirect URI would say `http://` and the provider would refuse it.
+2. On **Settings → Single sign-on**, paste the issuer, client ID and secret, name the button (e.g. *DG Auth*) and turn it on. Saving checks that this server can read the provider's settings, so you'll see straight away if the address is wrong or the server can't reach it.
 3. Each person signs in with their password once, opens **their account page** (their email, top right) and chooses **Link your Authentik account**. After that, **Sign in with …** on the sign-in page takes them straight in.
 
 An account also links by itself on its first single sign-on when the provider marks the email as verified and it matches a DG SIEM account. Authentik 2025.10 and later send `email_verified: false` unless you add a scope mapping for it, so linking from the account page is the usual way.

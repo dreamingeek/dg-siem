@@ -6,8 +6,8 @@ The agent runs on Windows as the `dg-siem-agent` service and reads the event log
 
 ## Install
 
-1. Once: upload the Windows package (`dg-siem-agent-…-win-x64.zip`) on **Administration → Agent updates**.
-2. **Administration → Agents → Enroll an agent** gives a one-line command for Windows. Paste it into an Administrator PowerShell on the machine: it downloads the agent from the server, checks its SHA-256 and runs `install.ps1`. (Without an uploaded version, copy the zip to the machine and run `install.ps1 -Server … -Token …` from the unpacked folder.)
+1. Once: upload the Windows package (`dg-siem-agent-…-win-x64.zip`) on **Agents → Agent updates**.
+2. **Agents → Enroll an agent** gives a one-line command for Windows. Paste it into an Administrator PowerShell on the machine: it downloads the agent from the server, checks its SHA-256 and runs `install.ps1`. (Without an uploaded version, copy the zip to the machine and run `install.ps1 -Server … -Token …` from the unpacked folder.)
 3. The agent shows on the Agents page within a minute with the Windows default inputs.
 
 `install.ps1` copies the agent to `C:\Program Files\DG SIEM Agent`, keeps its key, certificate and buffer in `C:\ProgramData\DG SIEM\Agent` (SYSTEM and Administrators only), enrolls, and creates an automatic service running as LocalSystem that restarts itself after a crash. It runs fine from an RMM (Datto RMM component, as SYSTEM).

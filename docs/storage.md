@@ -1,6 +1,6 @@
 # Storage: retention and cold tier
 
-**Administration → Storage** sets how long events are kept, moves older events to an S3-compatible bucket, and shows what each source costs.
+**Storage** sets how long events are kept, moves older events to an S3-compatible bucket, and shows what each source costs.
 
 ## Retention
 
@@ -31,7 +31,7 @@ Searches go back a year at most from the time picker (**Last year**); longer ret
 Events older than N days can move to an S3-compatible bucket (Backblaze B2, Wasabi, MinIO, AWS) and stay searchable: searches read both tiers, older ranges are slower the first time and then cached locally (10 GB cache). They're deleted from the bucket when their retention is up.
 
 1. Create a bucket (private) and an application key limited to it, with read, write, list and delete. Use the bucket, or a folder in it, only for DG SIEM: ClickHouse names the objects itself.
-2. **Administration → Storage → Cold storage**: enter the bucket URL with a folder, ending in `/`, and the keys, then **Test and save**. ClickHouse writes and reads a small test file (`dg-siem-connection-test.csv`) in the folder first, so a wrong URL or key is reported straight away.
+2. **Storage → Cold storage**: enter the bucket URL with a folder, ending in `/`, and the keys, then **Test and save**. ClickHouse writes and reads a small test file (`dg-siem-connection-test.csv`) in the folder first, so a wrong URL or key is reported straight away.
 
    Bucket URLs: B2 `https://s3.<region>.backblazeb2.com/<bucket>/<folder>/` (the region is in the bucket's endpoint), Wasabi `https://s3.<region>.wasabisys.com/<bucket>/<folder>/`, MinIO `http://host:9000/<bucket>/<folder>/`, AWS `https://<bucket>.s3.<region>.amazonaws.com/<folder>/`.
 3. Switch on **Move older events to the bucket**, choose after how many days, and **Save** under Retention. The events table switches to the tiered policy and data older than that starts moving in the background; **Where events are** shows each tier.

@@ -1,0 +1,42 @@
+@* A menu entry. Active on its own page and on the pages listed in Also (its tabs), e.g. Agents on Agent updates. *@
+@inject NavigationManager Nav
+
+<a href="@Href" class="@(Active ? "active" : null)" aria-current="@(Active ? "page" : null)" title="@(Badge > 0 && BadgeTitle is not null ? $"{Title}: {BadgeTitle}" : Title)">
+    @ChildContent
+    <span>@Title</span>
+    @if (Badge > 0)
+    {
+        <b class="dg-nav-badge" aria-label="@BadgeTitle">@Badge</b>
+    }
+</a>
+
+@code {
+    [Parameter, EditorRequired] public string Href { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    /// <summary>Other pages that belong to this entry.</summary>
+    [Parameter] public string[] Also { get; set; } = [];
+    /// <summary>Only the exact page (the overview at the root).</summary>
+    [Parameter] public bool Exact { get; set; }
+    [Parameter] public int Badge { get; set; }
+    [Parameter] public string? BadgeTitle { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private bool Active
+    {
+        get
+        {
+            var path = Path(Nav);
+            return Exact ? path == Href : Matches(path, Href) || Also.Any(a => Matches(path, a));
+        }
+    }
+
+    internal static string Path(NavigationManager nav)
+    {
+        var path = nav.ToBaseRelativePath(nav.Uri);
+        var end = path.IndexOfAny(['?', '#']);
+        return (end < 0 ? path : path[..end]).TrimEnd('/');
+    }
+
+    private static bool Matches(string path, string href) =>
+        path == href || path.StartsWith(href + "/", StringComparison.Ordinal);
+}

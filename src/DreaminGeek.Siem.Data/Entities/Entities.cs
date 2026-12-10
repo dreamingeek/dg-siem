@@ -144,7 +144,7 @@ public enum AlertRuleKind
     /// <summary>Runs <see cref="AlertRule.Query"/> (the usual kind).</summary>
     Search = 0,
 
-    /// <summary>Sources (a host sending a dataset) silent for longer than they usually are (Administration &gt; Health).</summary>
+    /// <summary>Sources (a host sending a dataset) silent for longer than they usually are (Health).</summary>
     QuietSources = 1,
 
     /// <summary>Agents that stopped checking in, or whose backlog isn't being delivered.</summary>
